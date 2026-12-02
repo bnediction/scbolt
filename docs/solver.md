@@ -907,6 +907,7 @@ solver interface.
 | Parameter | Meaning |
 | --- | --- |
 | `prior-knowledge` | Regulatory resource or custom influence graph defining the complete structural domain. |
+| `prior-gene-scope` | Optional transcriptomic restriction applied to that structural domain before selection. |
 | `max-clauses` | Maximum number of conjunctive terms joined by OR in each Boolean update function. |
 | `seed` | Master seed used to construct deterministic domain portfolios, derive complete-domain worker seeds, and resolve reproducible ordering choices. |
 

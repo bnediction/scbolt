@@ -630,6 +630,7 @@ else ifeq ($(HELP),false)
 		fi; \
 	fi; \
 	$(call check_path_diagnostic,$(RESOURCES_DIR),RESOURCES_DIR,core); \
+	$(call check_bool_diagnostic,$(STANDARDIZE_GENE_NAMES),STANDARDIZE_GENE_NAMES,core); \
 	if grep -q 'scripts/infer/' "$${dry_run}"; then \
 		$(call check_inference_dir_diagnostic); \
 	fi; \
@@ -770,7 +771,6 @@ else ifeq ($(HELP),false)
 			$(call check_positive_integer_diagnostic,$(BIN_HVG_BINS),$(call needed_by,BIN_HVG_BINS,bin-cells),method); \
 		fi; \
 		$(call check_float_diagnostic,$(UNIMODAL_QUANTILE),$(call needed_by,UNIMODAL_QUANTILE,bin-cells),method); \
-		$(call check_bool_diagnostic,$(ZEROES_ARE_ZEROES),$(call needed_by,ZEROES_ARE_ZEROES,bin-cells),method); \
 	fi; \
 	if grep -q 'scripts/bin/bin_clust_scboolseq.py' "$${dry_run}"; then \
 		$(call check_float_diagnostic,$(NANS_THRESHOLD),$(call needed_by,NANS_THRESHOLD,bin-macrostates),method); \
@@ -804,6 +804,14 @@ else ifeq ($(HELP),false)
 			$(call report_check_error,unsupported value for external resource parameter \
 				$(call parameter_name,PRIOR_KNOWLEDGE) \
 				(supported values: collectri, dorothea or an existing file path)); \
+		fi; \
+	fi; \
+	if [ -n "$(filter PRIOR_GENE_SCOPE,$(check_target_params))" ]; then \
+		$(call check_choice_diagnostic,\
+			$(PRIOR_GENE_SCOPE),$(prior_gene_scopes),PRIOR_GENE_SCOPE,method); \
+		if [ -n "$(filter $(PRIOR_GENE_SCOPE),$(prior_gene_scopes))" ] \
+				&& [ "$(prior_gene_scope_status)" = "ignored" ]; then \
+			check_warning "method parameter ignored: $(call parameter_name,PRIOR_GENE_SCOPE)=$(PRIOR_GENE_SCOPE) ($(prior_gene_scope_reason)); effective scope: all"; \
 		fi; \
 	fi; \
 	if grep -q 'DOROTHEA_API' "$${dry_run}" && [ "$(PRIOR_KNOWLEDGE)" = "dorothea" ]; then \

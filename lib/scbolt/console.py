@@ -109,7 +109,11 @@ def guard_progress_input(file=sys.stdout) -> Generator[None, None, None]:
     try:
         yield
     finally:
-        if terminal_fd is not None and original_attributes is not None:
+        if (
+            termios is not None
+            and terminal_fd is not None
+            and original_attributes is not None
+        ):
             try:
                 termios.tcflush(terminal_fd, termios.TCIFLUSH)
                 termios.tcsetattr(
@@ -138,6 +142,20 @@ def format_message(level: str, message: str | None = None) -> str:
     return f"{timestamp} - {level} - {message}"
 
 
+def _write_message(
+    line: str,
+    level: str,
+    stream: TextIO | _TerminalStream,
+    flush: bool,
+) -> None:
+    if stream.isatty():
+        if level == "ERROR":
+            line = line.replace("\u2717", "\033[0;31m\u2717\033[0m")
+        elif level == "WARNING":
+            line = line.replace("\u26a0", "\033[0;33m\u26a0\033[0m")
+    print(line, file=stream, flush=flush)
+
+
 def _print_message(
     level: str,
     message: str | None,
@@ -148,7 +166,7 @@ def _print_message(
 
     line = format_message(level, message)
     if file is not None:
-        print(line, file=file, flush=flush)
+        _write_message(line, level, file, flush)
         return
 
     logfile = os.getenv("LOGFILE")
@@ -163,15 +181,15 @@ def _print_message(
                 open_terminal_stream() as terminal,
                 Path(logfile).open("a", encoding="utf-8") as log_stream,
             ):
-                print(line, file=terminal, flush=flush)
-                print(line, file=log_stream, flush=flush)
+                _write_message(line, level, terminal, flush)
+                _write_message(line, level, log_stream, flush)
             return
         except OSError:
             # Falling back to stdout preserves both terminal and tee logging
             # when no controlling terminal is available.
             pass
 
-    print(line, file=sys.stdout, flush=flush)
+    _write_message(line, level, sys.stdout, flush)
 
 
 def print_task(
@@ -244,6 +262,14 @@ def print_warning(
     flush: bool = True,
 ) -> None:
     _print_message("WARNING", message, file, flush)
+
+
+def print_error(
+    message: str | None = None,
+    file: TextIO | None = None,
+    flush: bool = True,
+) -> None:
+    _print_message("ERROR", message, file, flush)
 
 
 def print_debug(

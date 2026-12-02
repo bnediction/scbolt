@@ -25,20 +25,28 @@ def marker_pairs_converter(
     identifiers,
     output_type: str = "symbol",
 ):
-    """Convert marker pairs from ensembl_id into their corresponding aliases."""
+    """Prepare marker pairs, optionally converting Ensembl identifiers."""
     converted_marker_pairs = {}
     for cc, pairs in ensembl_id_marker_pairs.items():
         cycle_pairs = []
         for _, (first, second) in pairs.iterrows():
-            first_alias = identifiers.conversion(
-                first,
-                input_type="ensembl_id",
-                output_type=output_type,
+            first_alias = (
+                identifiers.conversion(
+                    first,
+                    input_type="ensembl_id",
+                    output_type=output_type,
+                )
+                if identifiers is not None
+                else first
             )
-            second_alias = identifiers.conversion(
-                second,
-                input_type="ensembl_id",
-                output_type=output_type,
+            second_alias = (
+                identifiers.conversion(
+                    second,
+                    input_type="ensembl_id",
+                    output_type=output_type,
+                )
+                if identifiers is not None
+                else second
             )
             cycle_pairs.append(
                 [
@@ -78,6 +86,16 @@ def format_count_range(values):
     lower = math.ceil(lower)
     upper = "inf" if math.isinf(upper) else math.floor(upper)
     return f"{lower}..{upper}"
+
+
+def write_gene_list(path: Path, genes) -> None:
+    """Write one sorted gene name per line."""
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        "".join(f"{gene}\n" for gene in sorted(map(str, genes))),
+        encoding="utf-8",
+    )
 
 
 qc_plot_keys = ["n_features", "total", "pct_mt", "pct_rps"]
@@ -138,6 +156,26 @@ def main() -> None:
         type=lambda x: Path(x).resolve(),
         metavar="FILE",
         help="output file storing filtered counts (format: h5ad)",
+    )
+
+    parser.add_argument(
+        "--undetected-genes",
+        dest="undetected_genes",
+        type=lambda x: Path(x).resolve(),
+        required=False,
+        default=None,
+        metavar="FILE",
+        help="output file storing genes undetected in all cells (format: txt)",
+    )
+
+    parser.add_argument(
+        "--filtered-out-genes",
+        dest="filtered_out_genes",
+        type=lambda x: Path(x).resolve(),
+        required=False,
+        default=None,
+        metavar="FILE",
+        help="output file storing genes removed by filtering (format: txt)",
     )
 
     parser.add_argument(
@@ -308,6 +346,7 @@ def main() -> None:
         help="NCBI gene_info source used for gene name standardization (default: bundled)",
     )
 
+    cli.add_gene_name_standardization_argument(parser)
     args = parser.parse_args()
 
     if any(v < 0 for v in args.mad_deviation):
@@ -316,6 +355,10 @@ def main() -> None:
     outpath = Path(os.path.dirname(args.outfile))
     if not outpath.exists():
         os.makedirs(outpath)
+    undetected_genes_file = args.undetected_genes or outpath / "genes-undetected.txt"
+    filtered_out_genes_file = (
+        args.filtered_out_genes or outpath / "genes-filtered-out.txt"
+    )
 
     console.print_task(f"loading AnnData (file={console.format_path(args.infile)})")
 
@@ -326,16 +369,17 @@ def main() -> None:
         version=args.geneinfo_version,
     )
 
-    console.print_info("standardizing gene names")
-    adata.var["symbol"] = list(adata.var.index)
-    for input_type in ["name", "gene_id", "ensembl_id"]:
-        bt.omics.pp.convert_gene_identifiers(
-            adata,
-            axis="var",
-            input_type=input_type,
-            identifiers=identifiers,
-            copy=False,
-        )
+    if args.standardize_gene_names:
+        console.print_info("standardizing gene names")
+        adata.var["symbol"] = list(adata.var.index)
+        for input_type in ["name", "gene_id", "ensembl_id"]:
+            bt.omics.pp.convert_gene_identifiers(
+                adata,
+                axis="var",
+                input_type=input_type,
+                identifiers=identifiers,
+                copy=False,
+            )
     bt.omics.pp.merge_duplicate_vars(
         adata,
         copy=False,
@@ -345,6 +389,7 @@ def main() -> None:
     bt.omics.pp.sort(adata, on="both", copy=False)
 
     shape = {"init": adata.shape}
+    initial_genes = pd.Index(adata.var_names)
 
     console.print_task("detecting mitochondrial genes")
     bt.omics.pp.mitochondrial_genes(
@@ -377,7 +422,9 @@ def main() -> None:
         console.print_debug("decoding marker data (format=RDS)")
         marker_pairs = rdata.conversion.convert(parser)
         console.print_info("scoring cell cycle phases")
-        marker_pairs = marker_pairs_converter(marker_pairs, identifiers)
+        marker_pairs = marker_pairs_converter(
+            marker_pairs, identifiers if args.standardize_gene_names else None
+        )
         adata.X = adata.layers[args.expression].copy()
         with warnings.catch_warnings():
             warnings.filterwarnings(
@@ -405,6 +452,7 @@ def main() -> None:
         log1p=False,
         copy=False,
     )
+    undetected_genes = adata.var_names[adata.var["n_barcodes"] == 0]
 
     raw_plot = outpath / "raw-data.pdf"
     console.print_info(f"plotting QC summaries (directory={os.path.relpath(outpath)})")
@@ -453,6 +501,7 @@ def main() -> None:
         "total",
         lambda x: (x >= args.gene_counts[0]) & (x < args.gene_counts[1]),
     )
+    filtered_out_genes = initial_genes.difference(adata.var_names, sort=False)
 
     console.print_task(
         "filtering cells "
@@ -516,6 +565,18 @@ def main() -> None:
         ax = adata.obs.pypairs_cc_prediction.value_counts().plot.bar(rot=0)
         ax.set(xlabel="cell cycle phases")
         plt.savefig(f"{outpath}/cell-cycles-counting.pdf")
+
+    console.print_task(
+        "saving undetected gene list "
+        f"(file={console.format_path(undetected_genes_file)})"
+    )
+    write_gene_list(undetected_genes_file, undetected_genes)
+
+    console.print_task(
+        "saving filtered-out gene list "
+        f"(file={console.format_path(filtered_out_genes_file)})"
+    )
+    write_gene_list(filtered_out_genes_file, filtered_out_genes)
 
     console.print_task(f"saving AnnData (file={console.format_path(args.outfile)})")
     omics.drop_expression_matrices(adata)

@@ -23,6 +23,7 @@ def main() -> None:
     parser.add_argument("--cache-dir", type=lambda x: Path(x).resolve(), metavar="DIR")
     parser.add_argument("--quiet", action="store_true")
 
+    cli.add_gene_name_standardization_argument(parser)
     args = parser.parse_args()
 
     console.print_task(f"loading GEO count matrix (sample={args.gsm})")
@@ -40,7 +41,7 @@ def main() -> None:
             quiet=args.quiet,
         )
 
-    if "symbol" in adata.var:
+    if args.standardize_gene_names and "symbol" in adata.var:
         symbols = pd.Index(adata.var["symbol"].astype(str), name=None)
         if symbols.has_duplicates:
             console.print_info("merging duplicated gene symbols")

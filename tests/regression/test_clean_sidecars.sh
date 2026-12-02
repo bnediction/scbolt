@@ -34,6 +34,8 @@ outputs=(
     "${spec_dir}/important.txt"
     "${spec_dir}/mandatory.txt"
     "${spec_dir}/forbidden.txt"
+    "${spec_dir}/prior-gene-scope.json"
+    "${spec_dir}/prior-genes.txt"
 )
 sidecars=(
     "${spec_dir}/model.scbolt.json"
@@ -41,6 +43,8 @@ sidecars=(
     "${spec_dir}/important.scbolt.json"
     "${spec_dir}/mandatory.scbolt.json"
     "${spec_dir}/forbidden.scbolt.json"
+    "${spec_dir}/prior-gene-scope.scbolt.json"
+    "${spec_dir}/prior-genes.scbolt.json"
 )
 
 touch "${outputs[@]}" "${sidecars[@]}" "${spec_dir}/unrelated.scbolt.json"

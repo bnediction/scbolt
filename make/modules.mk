@@ -58,7 +58,13 @@ star_$(1) =                     $(call count_dir,$(1))star/Aligned.sortedByCoord
                                 $(call count_dir,$(1))star/Solo.out/barcodes.tsv
 qc_$(1) =                       $(call count_dir,$(1))star/star.velocyto.bam
 velocyto_$(1) =                 $(call count_dir,$(1))counts.h5ad
-filtering_$(1) =                $(call filter_dir,$(1))counts.h5ad
+filtering_h5ad_$(1) =           $(call filter_dir,$(1))counts.h5ad
+filtering_undetected_$(1) =     $(call filter_dir,$(1))genes-undetected.txt
+filtering_filtered_out_$(1) =   $(call filter_dir,$(1))genes-filtered-out.txt
+filtering_$(1) =                $$(filtering_h5ad_$(1))
+filtering_outputs_$(1) =        $$(filtering_h5ad_$(1)) \
+                                $$(filtering_undetected_$(1)) \
+                                $$(filtering_filtered_out_$(1))
 normalization_$(1) =            $(call norm_dir,$(1))counts.h5ad
 velocity_$(1) =                 $(call velocity_dir,$(1))velocity.h5ad
 potency_$(1) =                  $(call potency_dir,$(1))potency.csv
@@ -125,6 +131,14 @@ bonesis_model =                 $(infer_dir)/spec/model.bo \
                                 $(infer_dir)/spec/important.txt \
                                 $(infer_dir)/spec/mandatory.txt \
                                 $(infer_dir)/spec/forbidden.txt
+prior_gene_scope_files =        $(infer_dir)/spec/prior-gene-scope.json \
+                                $(infer_dir)/spec/prior-genes.txt
+prior_gene_scope_metadata =     $(word 1,$(prior_gene_scope_files))
+prior_gene_scope_genes =        $(word 2,$(prior_gene_scope_files))
+prior_gene_scope_undetected =   $(foreach condition,$(conditions),$(filtering_undetected_$(condition)))
+prior_gene_scope_filtered_out = $(foreach condition,$(conditions),$(filtering_filtered_out_$(condition)))
+prior_gene_scope_h5ads =        $(strip $(if $(MACROSTATE_FILES),$(MACROSTATE_FILES),$(default_bin_input_h5ads)))
+prior_gene_scope_binarization = $(strip $(bin))
 max_nodes_soft =                $(infer_dir)/genes/soft/comps.txt
 max_nodes_soft_solution =       $(max_nodes_soft)
 max_nodes_soft_witness =        $(infer_dir)/genes/soft/witness.lp
@@ -240,7 +254,7 @@ $(eval cellranger_target := $(cellranger_target) $(cellranger_$(1)))
 $(eval star_target := $(star_target) $(star_$(1)))
 $(eval qc_target := $(qc_target) $(qc_$(1)))
 $(eval velocyto_target := $(velocyto_target) $(if $(filter true,$(count_files_mode) $(matrix_mode)),,$(velocyto_$(1))))
-$(eval filtering_target := $(filtering_target) $(filtering_$(1)))
+$(eval filtering_target := $(filtering_target) $(filtering_outputs_$(1)))
 $(eval normalization_target := $(normalization_target) $(normalization_$(1)))
 $(eval velocity_target := $(velocity_target) $(velocity_$(1)))
 $(eval potency_target := $(potency_target) $(potency_$(1)))
@@ -376,7 +390,6 @@ bin_hvg_layer = $(if $(filter loess binning,$(BIN_HVG_METHOD)),\
 	$(call hvg_layer,$(BIN_HVG_METHOD)))
 bin_scboolseq_hvg = $(if $(filter true,$(BIN_SCBOOLSEQ_ONLY_HVG)),--filter-genes $(bin_hvg))
 bin_dea_hvg = $(if $(filter true,$(BIN_DEA_ONLY_HVG)),--filter-genes $(bin_hvg))
-zeroes_are_zeroes = $(if $(filter true,$(ZEROES_ARE_ZEROES)),--zeroes-are-zeroes)
 bin_method_error = $(bin_dir)/invalid-method/.error
 default_bin = $(if $(filter scboolseq,$(BIN_METHOD)),$(bin_mstates),\
 	$(if $(filter dea,$(BIN_METHOD)),$(bin_dea),\
@@ -384,6 +397,7 @@ default_bin = $(if $(filter scboolseq,$(BIN_METHOD)),$(bin_mstates),\
 bin = $(if $(BINARIZATION_FILE),$(BINARIZATION_FILE),$(default_bin))
 
 known_prior_knowledge = collectri dorothea
+prior_gene_scopes = all input detected filtered
 dorothea_apis = modern legacy
 dorothea_levels = A B C D
 
@@ -403,7 +417,8 @@ dorothea_api_arg = $(if $(filter dorothea,$(prior_knowledge)),\
 dorothea_compatibility_arg = $(if $(filter dorothea,$(prior_knowledge)),\
 	--dorothea-compatibility $(DOROTHEA_COMPATIBILITY))
 geneinfo_version = $(if $(filter latest,$(GENEINFO_VERSION)),$(geneinfo_latest),$(GENEINFO_VERSION))
-geneinfo_version_arg = --geneinfo-version $(geneinfo_version)
+gene_name_standardization_arg = --standardize-gene-names $(STANDARDIZE_GENE_NAMES)
+geneinfo_version_arg = --geneinfo-version $(geneinfo_version) $(gene_name_standardization_arg)
 geneinfo_dependency = $(if $(filter latest,$(GENEINFO_VERSION)),$(geneinfo_latest))
 omnipath_version_arg = $(if $(filter collectri dorothea,$(prior_knowledge)),\
 	--omnipath-version $(OMNIPATH_VERSION))
@@ -416,11 +431,76 @@ prior_knowledge_args = \
 	$(dorothea_api_arg) \
 	$(dorothea_compatibility_arg) \
 	$(dorothea_levels_arg)
-prior_knowledge_params = PRIOR_KNOWLEDGE \
+prior_knowledge_params = PRIOR_KNOWLEDGE PRIOR_GENE_SCOPE STANDARDIZE_GENE_NAMES \
 	GENEINFO_VERSION \
 	$(if $(filter collectri dorothea,$(PRIOR_KNOWLEDGE)),OMNIPATH_VERSION HCOP_VERSION) \
 	$(if $(filter dorothea,$(PRIOR_KNOWLEDGE)),\
 	DOROTHEA_API DOROTHEA_COMPATIBILITY DOROTHEA_LEVELS)
+
+all_paths_exist = $(if $(strip $(1)),\
+	$(if $(filter $(words $(strip $(1))),$(words $(wildcard $(strip $(1))))),true))
+prior_gene_scope_filtering_route = $(filter \
+	SRA GSM SRA_<CONDITION> GSM_<CONDITION> COUNT_FILES,$(input_routes))
+prior_gene_scope_h5ad_route = $(filter-out BINARIZATION_FILE,$(input_routes))
+prior_gene_scope_binarization_ready = $(call all_paths_exist,$(prior_gene_scope_binarization))
+prior_gene_scope_undetected_ready = $(call all_paths_exist,$(prior_gene_scope_undetected))
+prior_gene_scope_filtered_out_ready = $(call all_paths_exist,$(prior_gene_scope_filtered_out))
+prior_gene_scope_h5ads_ready = $(call all_paths_exist,$(prior_gene_scope_h5ads))
+prior_gene_scope_no_input_route = $(if $(strip $(input_routes)),,true)
+prior_gene_scope_filtering_available = $(if \
+	$(strip $(prior_gene_scope_filtering_route) \
+		$(if $(prior_gene_scope_no_input_route),\
+			$(prior_gene_scope_$(1)_ready))),true)
+prior_gene_scope_h5ads_available = $(if \
+	$(strip $(prior_gene_scope_h5ad_route) \
+		$(if $(prior_gene_scope_no_input_route),\
+			$(prior_gene_scope_h5ads_ready))),true)
+prior_gene_scope_binarization_available = $(if \
+	$(strip $(input_routes) \
+		$(if $(prior_gene_scope_no_input_route),\
+			$(prior_gene_scope_binarization_ready))),true)
+prior_gene_scope_available_all = true
+prior_gene_scope_available_input = $(if \
+	$(strip $(prior_gene_scope_binarization_available) \
+		$(prior_gene_scope_h5ads_available)),true)
+prior_gene_scope_available_detected = $(if \
+	$(strip $(call prior_gene_scope_filtering_available,undetected) \
+		$(prior_gene_scope_h5ads_available)),true)
+prior_gene_scope_available_filtered = $(if \
+	$(strip $(call prior_gene_scope_filtering_available,filtered_out) \
+		$(prior_gene_scope_h5ads_available)),true)
+prior_gene_scope_available = $(prior_gene_scope_available_$(PRIOR_GENE_SCOPE))
+prior_gene_scope_effective = $(if $(prior_gene_scope_available),$(PRIOR_GENE_SCOPE),all)
+prior_gene_scope_status = $(if $(prior_gene_scope_available),applied,ignored)
+prior_gene_scope_reason_input = no binarization table or late H5AD inputs are available
+prior_gene_scope_reason_detected = no filtering gene lists or count-bearing H5AD inputs are available
+prior_gene_scope_reason_filtered = no filtering gene lists or late H5AD inputs are available
+prior_gene_scope_reason = $(strip $(if \
+	$(filter ignored,$(prior_gene_scope_status)),\
+	$(prior_gene_scope_reason_$(PRIOR_GENE_SCOPE))))
+prior_gene_scope_existing_inputs = $(if $(prior_gene_scope_no_input_route),\
+	$(wildcard \
+		$(prior_gene_scope_undetected) \
+		$(prior_gene_scope_filtered_out) \
+		$(prior_gene_scope_h5ads)))
+prior_gene_scope_route_inputs_detected = $(if \
+	$(prior_gene_scope_filtering_route),$(prior_gene_scope_undetected),\
+	$(if $(prior_gene_scope_h5ad_route),$(prior_gene_scope_h5ads)))
+prior_gene_scope_route_inputs_filtered = $(if \
+	$(prior_gene_scope_filtering_route),$(prior_gene_scope_filtered_out),\
+	$(if $(prior_gene_scope_h5ad_route),$(prior_gene_scope_h5ads)))
+prior_gene_scope_inputs = $(call uniq,$(strip \
+	$(prior_gene_scope_route_inputs_$(PRIOR_GENE_SCOPE)) \
+	$(prior_gene_scope_existing_inputs)))
+prior_gene_scope_source_args = \
+	--binarization-file "$(prior_gene_scope_binarization)" \
+	$(foreach path,$(prior_gene_scope_undetected),--undetected-file "$(path)") \
+	$(foreach path,$(prior_gene_scope_filtered_out),--filtered-out-file "$(path)") \
+	$(foreach path,$(prior_gene_scope_h5ads),--h5ad-file "$(path)")
+prior_gene_scope_enabled = $(filter input detected filtered,$(PRIOR_GENE_SCOPE))
+prior_gene_scope_dependency = $(if $(prior_gene_scope_enabled),$(prior_gene_scope_files))
+prior_gene_scope_arg = $(if $(prior_gene_scope_enabled),\
+	--prior-gene-scope-file "$(prior_gene_scope_metadata)")
 
 min_self_loop_consts = $(if $(filter true,$(MIN_SELF_LOOP_CONSTS)),--minimize-self-loops)
 min_self_loop_infer = $(if $(filter true,$(MIN_SELF_LOOP_INFER)),--minimize-self-loops)
@@ -515,7 +595,8 @@ RESET_TARGET_bin-macrostates = $(bin_mstates)
 RESET_TARGET_bin-dea = $(bin_dea)
 RESET_TARGET_bin-consensus = $(bin_consensus)
 RESET_TARGET_binarization = $(bin)
-RESET_TARGET_spec = $(bonesis_model)
+RESET_TARGET_spec = $(bonesis_model) $(prior_gene_scope_dependency)
+CLEAN_EXTRA_spec = $(prior_gene_scope_files)
 RESET_TARGET_max-nodes-soft = $(max_nodes_soft_solution) $(max_nodes_soft_witness)
 RESET_TARGET_max-consts = $(max_consts) $(max_consts_witness)
 RESET_TARGET_max-nodes-relaxed = $(max_nodes_relaxed) $(max_nodes_relaxed_witness)
@@ -598,7 +679,8 @@ endif
 endif
 endif
 
-target_params_load-matrix = $(foreach condition,$(conditions),$(call gsm_var,$(condition)))
+target_params_load-matrix = STANDARDIZE_GENE_NAMES $(foreach condition,$(conditions),$(call gsm_var,$(condition)))
+target_params_load-signatures = STANDARDIZE_GENE_NAMES GENEINFO_VERSION
 target_params_alignment = ALIGNMENT_TOOL MEMORY STAR_CB_LEN STAR_UMI_LEN STAR_WHITELIST
 target_params_cellranger = MEMORY
 target_params_star = MEMORY STAR_CB_LEN STAR_UMI_LEN STAR_WHITELIST
@@ -606,7 +688,7 @@ target_params_qc = STAR_BARCODE_FILTER STAR_MIN_UMI STAR_TOP_BARCODES
 target_params_velocyto = ALIGNMENT_TOOL MEMORY STAR_BARCODE_FILTER STAR_MIN_UMI STAR_TOP_BARCODES
 target_params_filtering = \
 	$(count_file_params) \
-	GENEINFO_VERSION \
+	GENEINFO_VERSION STANDARDIZE_GENE_NAMES \
 	GENE_DROPOUT GENE_EXPRESSION GENE_COUNTS \
 	CELL_DROPOUT CELL_EXPRESSION CELL_READS \
 	MAD_DEVIATION CONSISTENT_MAD MT
@@ -638,7 +720,7 @@ target_params_bin-cells = \
 	BIN_SCBOOLSEQ_ONLY_HVG BIN_HVG_METHOD BIN_HVG_TOP BIN_HVG_SPAN BIN_HVG_BINS \
 	BIN_INCLUDE_NODES \
 	SCBOOLSEQ_OPENBLAS_THREADS SCBOOLSEQ_OMP_THREADS \
-	UNIMODAL_QUANTILE ZEROES_ARE_ZEROES SEED
+	UNIMODAL_QUANTILE SEED
 target_params_bin-macrostates = \
 	$(macrostate_file_params) \
 	NANS_THRESHOLD BIMODAL_THRESHOLD ZEROINF_THRESHOLD UNIMODAL_THRESHOLD
@@ -706,13 +788,14 @@ target_params_bn-diverse = \
 
 sensitive_params_load-fastq = $(foreach condition,$(conditions),$(call sra_var,$(condition)))
 sensitive_params_alignment =
-sensitive_params_load-matrix = $(foreach condition,$(conditions),$(call gsm_var,$(condition)))
+sensitive_params_load-matrix = STANDARDIZE_GENE_NAMES $(foreach condition,$(conditions),$(call gsm_var,$(condition)))
+sensitive_params_load-signatures = ORGANISM GENEINFO_VERSION STANDARDIZE_GENE_NAMES
 sensitive_params_cellranger = genome_url
 sensitive_params_star = genome_url STAR_CB_LEN STAR_UMI_LEN STAR_WHITELIST
 sensitive_params_qc = STAR_BARCODE_FILTER STAR_MIN_UMI STAR_TOP_BARCODES
 sensitive_params_velocyto = ALIGNMENT_TOOL genome_url repeat_msk_url STAR_BARCODE_FILTER STAR_MIN_UMI STAR_TOP_BARCODES
 sensitive_params_filtering = \
-	COUNT_FILES ORGANISM GENEINFO_VERSION \
+	COUNT_FILES ORGANISM GENEINFO_VERSION STANDARDIZE_GENE_NAMES \
 	GENE_DROPOUT GENE_EXPRESSION GENE_COUNTS \
 	CELL_DROPOUT CELL_EXPRESSION CELL_READS \
 	MAD_DEVIATION CONSISTENT_MAD MT
@@ -744,7 +827,7 @@ sensitive_params_bin-cells = \
 	BIN_SCBOOLSEQ_ONLY_HVG BIN_HVG_METHOD BIN_HVG_TOP BIN_HVG_SPAN BIN_HVG_BINS \
 	BIN_INCLUDE_NODES \
 	SCBOOLSEQ_OPENBLAS_THREADS SCBOOLSEQ_OMP_THREADS \
-	UNIMODAL_QUANTILE ZEROES_ARE_ZEROES SEED
+	UNIMODAL_QUANTILE SEED
 sensitive_params_bin-macrostates = \
 	MACROSTATE_FILES REPRESENTATION \
 	NANS_THRESHOLD BIMODAL_THRESHOLD ZEROINF_THRESHOLD UNIMODAL_THRESHOLD
@@ -810,6 +893,7 @@ sensitive_params_bn-diverse = \
 
 runtime_envs_load-fastq = scbolt-fastq
 runtime_envs_load-matrix = scbolt-core
+runtime_envs_load-signatures = scbolt-core
 runtime_envs_star = scbolt-align
 runtime_envs_qc = scbolt-core scbolt-velocyto
 runtime_envs_velocyto = scbolt-velocyto scbolt-core
@@ -856,6 +940,7 @@ project_config_param_set = \
 	LABEL SPEC_FILE
 core_config_param_set = \
 	PARAMS REFERENCES PROJECT_DIR INFERENCE_DIR RESOURCES_DIR MEMORY JOBS SEED \
+	STANDARDIZE_GENE_NAMES \
 	BACKEND SCBOLT_IMAGE SCBOLT_CONTAINER_ENGINE SCBOLT_CONTAINER_ARGS \
 	SCBOLT_CONTAINER_MOUNTS REPRESENTATION LABEL_COL OLD_FILES
 method_config_param_set = \
@@ -881,12 +966,12 @@ method_config_param_set = \
 	$(knnsc_condition_params) \
 	BIN_SCBOOLSEQ_ONLY_HVG BIN_HVG_METHOD BIN_HVG_TOP BIN_HVG_SPAN BIN_HVG_BINS \
 	BIN_INCLUDE_NODES \
-	UNIMODAL_QUANTILE ZEROES_ARE_ZEROES \
+	UNIMODAL_QUANTILE \
 	NANS_THRESHOLD BIMODAL_THRESHOLD ZEROINF_THRESHOLD UNIMODAL_THRESHOLD \
 	BIN_DEA_ONLY_HVG BIN_HVG_METHOD BIN_HVG_TOP BIN_HVG_SPAN BIN_HVG_BINS \
 	BIN_LOGFC BIN_CORRECTION BIN_ALPHA \
 	BIN_METHOD \
-	MAX_CLAUSES BOUNDED_NONREACH STRONG_CONSTANTS_SCOPE \
+	MAX_CLAUSES BOUNDED_NONREACH STRONG_CONSTANTS_SCOPE PRIOR_GENE_SCOPE \
 	DOROTHEA_API DOROTHEA_COMPATIBILITY DOROTHEA_LEVELS \
 	$(clause_continuation_params) \
 	$(clause_bound_patience_params) \
@@ -927,6 +1012,7 @@ config_base_params = \
 	$(foreach condition,$(conditions),$(call sra_var,$(condition))) \
 	$(foreach condition,$(conditions),$(call gsm_var,$(condition))) \
 	PARAMS REFERENCES PROJECT_DIR INFERENCE_DIR RESOURCES_DIR MEMORY JOBS SEED \
+	STANDARDIZE_GENE_NAMES \
 	BACKEND SCBOLT_IMAGE SCBOLT_CONTAINER_ENGINE SCBOLT_CONTAINER_ARGS \
 	SCBOLT_CONTAINER_MOUNTS REPRESENTATION LABEL_COL OLD_FILES
 config_params_from_modules = $(strip $(foreach module,$(1),$(target_params_$(module))))

@@ -32,6 +32,21 @@ def exported(content: str) -> dict[str, str]:
 
 
 class ProjectConfigurationTests(unittest.TestCase):
+    def test_gene_name_standardization_is_a_native_boolean(self) -> None:
+        for value in ("true", "false"):
+            with self.subTest(value=value):
+                result = exported(f"standardize-gene-names: {value}\n")
+                self.assertEqual(result["STANDARDIZE_GENE_NAMES"], value)
+                self.assertEqual(
+                    result["SCBOLT_PUBLIC_PARAMETER_STANDARDIZE_GENE_NAMES"],
+                    "standardize-gene-names",
+                )
+        for value in ('"false"', "1", "sometimes"):
+            with self.subTest(value=value):
+                result = run_helper("export", f"standardize-gene-names: {value}\n")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("must be a boolean", result.stderr)
+
     def test_compact_and_vertical_lists_are_equivalent(self) -> None:
         compact = exported("labels: [Prom1, Prom2, Rep]\n")
         vertical = exported(
@@ -236,6 +251,22 @@ class ProjectConfigurationTests(unittest.TestCase):
             result.stderr,
         )
 
+    def test_prior_gene_scope_accepts_supported_values(self) -> None:
+        for scope in ("all", "input", "detected", "filtered"):
+            with self.subTest(scope=scope):
+                settings = exported(f"prior-gene-scope: {scope}\n")
+                self.assertEqual(settings["PRIOR_GENE_SCOPE"], scope)
+
+    def test_unknown_prior_gene_scope_is_rejected(self) -> None:
+        result = run_helper("export", "prior-gene-scope: expressed\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(
+            "unsupported value 'expressed' for configuration parameter "
+            "'prior-gene-scope' (supported values: all, input, detected, "
+            "filtered)",
+            result.stderr,
+        )
+
     def test_lock_domain_patience_is_independent(self) -> None:
         settings = exported(
             "domain-wave-patience: 5m\ndomain-wave-patience-lock: 10m\n"
@@ -280,13 +311,13 @@ class ProjectConfigurationTests(unittest.TestCase):
     def test_native_yaml_types_are_preserved(self) -> None:
         settings = exported(
             """
-            zeroes-are-zeroes: false
+            centered-pca: false
             neighbors: 14
             resolution: 0.4
             omics-hvg-top: null
             """
         )
-        self.assertEqual(settings["ZEROES_ARE_ZEROES"], "false")
+        self.assertEqual(settings["CENTERED_PCA"], "false")
         self.assertEqual(settings["NEIGHBORS"], "14")
         self.assertEqual(settings["RESOLUTION"], "0.4")
         self.assertEqual(settings["OMICS_HVG_TOP"], "")
@@ -295,6 +326,14 @@ class ProjectConfigurationTests(unittest.TestCase):
         result = run_helper("export", "neigbors: 14\n")
         self.assertEqual(result.returncode, 1)
         self.assertIn(":1:1: unknown configuration parameter 'neigbors'", result.stderr)
+
+    def test_removed_zeroes_are_zeroes_is_rejected(self) -> None:
+        result = run_helper("export", "zeroes-are-zeroes: false\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(
+            "unknown configuration parameter 'zeroes-are-zeroes'",
+            result.stderr,
+        )
 
     def test_duplicate_key_reports_both_definitions(self) -> None:
         result = run_helper(
@@ -309,7 +348,7 @@ class ProjectConfigurationTests(unittest.TestCase):
         )
 
     def test_quoted_boolean_is_rejected(self) -> None:
-        result = run_helper("export", "zeroes-are-zeroes: 'false'\n")
+        result = run_helper("export", "centered-pca: 'false'\n")
         self.assertEqual(result.returncode, 1)
         self.assertIn("must be a boolean", result.stderr)
 

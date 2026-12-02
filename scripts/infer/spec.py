@@ -1,18 +1,24 @@
 import argparse
-import os
 from pathlib import Path
 
 import bonesis
-import bonesistools as bt
 import pandas as pd
 import yaml
 from scbolt import cli, console
+from scbolt.genes import get_gene_identifiers
 from scbolt.inference import normalize_model_specification
+from scbolt.inference._observations import (
+    ConflictingObservationsError,
+    format_observation_gene_collisions,
+    normalize_observation_genes,
+    read_observation_table,
+)
 from utils import (
     get_cfg,
     load_bonesis_code,
     load_prior_network,
     remove_forbidden_nodes,
+    restrict_prior_network,
 )
 
 bonesis.settings["quiet"] = True
@@ -105,6 +111,16 @@ The model specification file (format: yml) recognizes four sections:
         required=True,
         metavar="FILE",
         help="output file storing nodes excluded from the inferred networks (format: txt)",
+    )
+
+    parser.add_argument(
+        "--prior-gene-scope-file",
+        dest="prior_gene_scope_file",
+        type=lambda x: Path(x).resolve(),
+        required=False,
+        default=None,
+        metavar="FILE",
+        help="resolved transcriptomic restriction for the prior network",
     )
 
     parser.add_argument(
@@ -202,27 +218,19 @@ The model specification file (format: yml) recognizes four sections:
         help="reproduce decoupler DoRothEA duplicated-pair handling (default: true)",
     )
 
+    cli.add_gene_name_standardization_argument(parser)
     args = parser.parse_args()
 
-    for outfile in [
-        args.macrostates,
-        args.model,
-        args.mandatory_nodes,
-        args.important_nodes,
-        args.forbidden_nodes,
-    ]:
-        if not Path(os.path.dirname(outfile)).exists():
-            os.makedirs(Path(os.path.dirname(outfile)))
-
-    identifiers = bt.resources.ncbi.identifiers(
-        organism=args.organism,
-        version=args.geneinfo_version,
+    identifiers = get_gene_identifiers(
+        args.organism,
+        args.geneinfo_version,
+        standardize=args.standardize_gene_names,
     )
 
     model_specification_path = console.format_path(args.model_specification)
     console.print_task(f"loading model specification (file={model_specification_path})")
 
-    with open(args.model_specification, "r") as file:
+    with open(args.model_specification) as file:
         raw_specification = yaml.safe_load(file) or {}
 
     try:
@@ -237,15 +245,52 @@ The model specification file (format: yml) recognizes four sections:
 
     console.print_task(f"loading CSV table (file={console.format_path(args.macrostates)})")
 
-    macrostates_df = identifiers(
-        pd.read_csv(args.macrostates, index_col=0, sep=args.sep), axis="columns"
-    )
+    try:
+        macrostates_df, collisions = normalize_observation_genes(
+            read_observation_table(args.macrostates, sep=args.sep),
+            identifiers,
+        )
+    except ConflictingObservationsError as error:
+        details = format_observation_gene_collisions(error.conflicts)
+        message = str(error)
+        advice = "Resolve the conflicting gene names or observation values."
+        if args.standardize_gene_names:
+            advice += (
+                "\nAlternatively, set standardize-gene-names: false to preserve "
+                "input identifiers throughout the pipeline."
+                "\nNames then need to match exactly between observations, "
+                "the prior network, and gene lists."
+            )
+        else:
+            message += " (standardize-gene-names: false)"
+            advice += (
+                "\nThe duplicates are already present in the input table; "
+                "no gene-name normalization was applied."
+            )
+        console.print_error(f"{message}\n\n{details}\n\n{advice}")
+        raise SystemExit(1) from None
+
+    if collisions:
+        details = format_observation_gene_collisions(
+            collisions,
+            merged=macrostates_df,
+        )
+        console.print_warning(
+            (
+                "merging compatible observations after gene-name normalization"
+                if args.standardize_gene_names
+                else "merging compatible observations for duplicate gene names "
+                "(standardize-gene-names: false)"
+            )
+            + f"\n\n{details}"
+        )
 
     console.print_task("getting binarized states")
 
-    important_nodes = set(identifiers(important_nodes))
-    mandatory_nodes = set(identifiers(mandatory_nodes))
-    forbidden_nodes = set(identifiers(forbidden_nodes))
+    if identifiers is not None:
+        important_nodes = set(identifiers(important_nodes))
+        mandatory_nodes = set(identifiers(mandatory_nodes))
+        forbidden_nodes = set(identifiers(forbidden_nodes))
 
     for section, nodes in (
         ("important-nodes", important_nodes),
@@ -287,7 +332,7 @@ The model specification file (format: yml) recognizes four sections:
         )
         macrostates_df = macrostates_df.loc[:, has_defined_state]
 
-    macrostates_cfg = get_cfg(macrostates_df, axis="index", identifiers=identifiers)
+    macrostates_cfg = get_cfg(macrostates_df, axis="index")
 
     console.print_info("checking Boolean properties")
 
@@ -302,6 +347,19 @@ The model specification file (format: yml) recognizes four sections:
         args.dorothea_compatibility,
     )
     grn = remove_forbidden_nodes(grn, forbidden_nodes)
+    if args.prior_gene_scope_file is not None:
+        prior_nodes = set(grn.nodes)
+        grn = restrict_prior_network(
+            grn,
+            args.prior_gene_scope_file,
+            identifiers,
+        )
+        excluded_mandatory = mandatory_nodes & (prior_nodes - set(grn.nodes))
+        if excluded_mandatory:
+            parser.error(
+                "mandatory nodes excluded by the configured prior gene scope: "
+                + ", ".join(sorted(excluded_mandatory))
+            )
     pkn_options = {
         "canonic": True,
         "maxclause": 8,
@@ -323,6 +381,15 @@ The model specification file (format: yml) recognizes four sections:
             raise RuntimeError(
                 f"invalid dynamical Boolean constraint: {constraint}"
             ) from error
+
+    for outfile in [
+        args.model,
+        args.metastates,
+        args.mandatory_nodes,
+        args.important_nodes,
+        args.forbidden_nodes,
+    ]:
+        outfile.parent.mkdir(parents=True, exist_ok=True)
 
     model_path = console.format_path(args.model)
     console.print_task(f"saving Boolean specification (file={model_path})")

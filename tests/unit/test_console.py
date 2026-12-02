@@ -12,6 +12,11 @@ sys.path.insert(0, str(REPO_ROOT / "lib"))
 from scbolt import console  # noqa: E402
 
 
+class TerminalBuffer(io.StringIO):
+    def isatty(self) -> bool:
+        return True
+
+
 terminal = io.StringIO()
 
 
@@ -83,5 +88,35 @@ with tempfile.TemporaryDirectory() as directory:
 
     assert stdout.getvalue().endswith(" - TASK - stdout fallback\n")
     assert "stdout fallback" not in logfile.read_text()
+
+
+for write, symbol, color in (
+    (console.print_error, "\u2717", "\033[0;31m"),
+    (console.print_warning, "\u26a0", "\033[0;33m"),
+):
+    message = f"gene-name collisions\n\n  {symbol} Plac8 (C15, Plac8)"
+    plain = io.StringIO()
+    colored = TerminalBuffer()
+    write(message, file=plain)
+    write(message, file=colored)
+    assert f"  {symbol} Plac8" in plain.getvalue()
+    assert "\033[" not in plain.getvalue()
+    assert f"{color}{symbol}\033[0m" in colored.getvalue()
+
+    with tempfile.TemporaryDirectory() as directory:
+        logfile = Path(directory) / "scbolt.log"
+
+        @contextlib.contextmanager
+        def open_colored_terminal():
+            yield colored
+
+        with (
+            mock.patch.dict(os.environ, {**environment, "LOGFILE": str(logfile)}),
+            mock.patch.object(console, "open_terminal_stream", open_colored_terminal),
+        ):
+            write(message)
+
+        assert message in logfile.read_text()
+        assert "\033[" not in logfile.read_text()
 
 print("console output tests passed")

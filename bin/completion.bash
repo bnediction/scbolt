@@ -500,6 +500,9 @@ _scbolt_option_values() {
         --prior-knowledge=)
             printf '%s\n' "dorothea collectri"
             ;;
+        --prior-gene-scope=)
+            printf '%s\n' "all input detected filtered"
+            ;;
         --scbolt-container-engine=)
             printf '%s\n' "docker podman"
             ;;
@@ -522,7 +525,7 @@ _scbolt_option_values() {
         --centered-pca=|--consistent-mad=|--cotan-only-hvg=|\
         --dorothea-compatibility=|--pca-only-hvg=|--scboolseq-only-hvg=|\
         --stream-collapse-parameter=|--stream-extend=|--stream-prune=|\
-        --velocity-only-hvg=|--zeroes-are-zeroes=|\
+        --velocity-only-hvg=|--standardize-gene-names=|\
         --clause-continuation-*=|--domain-continuation-*=|\
         --minimize-self-loops-*=)
             printf '%s\n' "true false"

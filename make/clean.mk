@@ -3,7 +3,7 @@
 CLEAN_STALE ?= false
 CLEAN_FORCE ?= false
 clean_success_label = $(if $(green),$(green)✓$(nc),✓)
-clean_module_paths = $(strip $(foreach path,$(RESET_TARGET_$(1)),\
+clean_module_paths = $(strip $(foreach path,$(RESET_TARGET_$(1)) $(CLEAN_EXTRA_$(1)),\
 	$(path) $(basename $(path)).scbolt.json))
 
 define clean_help

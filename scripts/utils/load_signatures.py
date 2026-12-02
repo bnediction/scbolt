@@ -3,9 +3,9 @@ import json
 import os
 from pathlib import Path
 
-import bonesistools as bt
 import pandas as pd
 from scbolt import cli, console
+from scbolt.genes import get_gene_identifiers
 
 
 def file2signatures(file):
@@ -88,6 +88,7 @@ def main() -> None:
         help="NCBI gene_info source used for gene name standardization (default: bundled)",
     )
 
+    cli.add_gene_name_standardization_argument(parser)
     args = parser.parse_args()
 
     outpath = os.path.dirname(args.outfile)
@@ -106,13 +107,15 @@ def main() -> None:
 
     signatures_d = {**table_signatures_d, **list_signatures_d}
 
-    console.print_info("standardizing signature gene names")
-    identifiers = bt.resources.ncbi.identifiers(
-        organism=args.organism,
-        version=args.geneinfo_version,
+    identifiers = get_gene_identifiers(
+        args.organism,
+        args.geneinfo_version,
+        standardize=args.standardize_gene_names,
     )
-    for k, v in signatures_d.items():
-        signatures_d[k] = identifiers(v)
+    if identifiers is not None:
+        console.print_info("standardizing signature gene names")
+        for k, v in signatures_d.items():
+            signatures_d[k] = identifiers(v)
     signatures_d = {
         phenotype: signature for phenotype, signature in signatures_d.items() if signature
     }

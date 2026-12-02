@@ -50,6 +50,12 @@ for arg in "$@"; do
         exit 0
     fi
     case "${arg}" in
+        __prior-gene-scope-preflight)
+            if [ -n "${SCBOLT_TEST_PRIOR_SCOPE_PREFLIGHT:-}" ]; then
+                printf '%s\n' "${SCBOLT_TEST_PRIOR_SCOPE_PREFLIGHT}"
+            fi
+            exit 0
+            ;;
         __intermediate-gene-selection-status)
             if [ -n "${SCBOLT_TEST_INTERMEDIATE_STATUS:-}" ]; then
                 printf '%s\n' "${SCBOLT_TEST_INTERMEDIATE_STATUS}"
@@ -173,6 +179,13 @@ done
 
 run_scbolt_from_path "${project}" help
 expect_make_args -f "${makefile}" help SCBOLT_CLI=true
+
+SCBOLT_TEST_PRIOR_SCOPE_PREFLIGHT=$'requested\tfiltered\nvalid\ttrue\neffective\tall\nstatus\tignored\nreason\tno filtering gene lists or late H5AD inputs are available' \
+    run_scbolt "${project}" bn-submin \
+    > "${tmpdir}/prior-scope-warning.out"
+grep -Fxq \
+    '⚠ prior-gene-scope=filtered ignored: no filtering gene lists or late H5AD inputs are available. Effective prior gene scope: all.' \
+    "${tmpdir}/prior-scope-warning.out"
 
 run_scbolt "${project}" config help
 expect_make_args -f "${makefile}" config HELP=true SCBOLT_CLI=true PARAMS=params.mk
@@ -484,6 +497,18 @@ printf '%s\n' \
     > "${tmpdir}/strong-constants-scope-completion.expected"
 diff -u "${tmpdir}/strong-constants-scope-completion.expected" \
     "${tmpdir}/strong-constants-scope-completion.out"
+
+complete_scbolt "${project}" 2 \
+    scbolt bn-submin \
+    "--prior-gene-scope=" > "${tmpdir}/prior-gene-scope-completion.out"
+printf '%s\n' \
+    '--prior-gene-scope=all' \
+    '--prior-gene-scope=input' \
+    '--prior-gene-scope=detected' \
+    '--prior-gene-scope=filtered' \
+    > "${tmpdir}/prior-gene-scope-completion.expected"
+diff -u "${tmpdir}/prior-gene-scope-completion.expected" \
+    "${tmpdir}/prior-gene-scope-completion.out"
 
 cat > "${project}/completion.yml" <<'EOF'
 conditions: [ctrl, treated]
@@ -1010,13 +1035,15 @@ run_scbolt "${project}" PARAMS=override.mk bn-submin
 expect_make_args -f "${makefile}" bn-submin PARAMS=override.mk LOGGING=true
 
 run_scbolt "${project}" bn-submin --max-clauses=12 \
-    --bounded-nonreach=20 --clingo-strategy-seed=bb,inc
+    --bounded-nonreach=20 --clingo-strategy-seed=bb,inc \
+    --prior-gene-scope=input
 expect_make_args \
     -f "${makefile}" \
     bn-submin \
     MAX_CLAUSES=12 \
     BOUNDED_NONREACH=20 \
     CLINGO_STRATEGY_SEED=bb,inc \
+    PRIOR_GENE_SCOPE=input \
     "PARAMS=${project}/spaced.mk" \
     LOGGING=true
 

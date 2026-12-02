@@ -118,6 +118,7 @@ $(lastword $(signatures)): $(word 1,$(signatures)) $(word 2,$(signatures)) $(if 
 		--list-infile $(firstword $^) \
 		--table-infile $(lastword $^) \
 		--outfile $@ --organism $(ORGANISM) $(geneinfo_version_arg)
+	$(call write_scbolt_metadata,load-signatures,$(signatures))
 
 $(go_basic):
 	$(call print_rule,load-go,go_basic)
@@ -226,6 +227,7 @@ $(load_matrix_$(1)):
 	$(call print_rule,load-matrix,$(1))
 	$(call require_gsm_condition,$(1))
 	$(call conda_run,scbolt-core) python $(scripts_dir)/download/load_geo.py \
+		$(gene_name_standardization_arg) \
 		$(call gsm_value,$(1)) $$(load_matrix_$(1))
 	$$(call write_scbolt_metadata,load-matrix,$$(load_matrix_$(1)))
 endif
@@ -301,7 +303,8 @@ $(velocyto_$(1)): $(cellranger_$(1)) $(genome_ref) $(repeat_msk)
 	$(call print_debug,converting loom to h5ad)
 	$(call conda_run,scbolt-core) python $(scripts_dir)/utils/adata_conversion.py \
 		$$(@D)/counts.loom $(tmpdir)/$(1)/velocyto/counts.h5ad --from loom --to h5ad \
-		--remove-positions --sort
+		--remove-positions --sort \
+		$(gene_name_standardization_arg)
 	$(call finalize_velocyto_h5ad,$(tmpdir)/$(1)/velocyto/counts.h5ad,$$@)
 	$$(call write_scbolt_metadata,velocyto,$$(velocyto_$(1)))
 else ifeq ($(ALIGNMENT_TOOL),star)
@@ -350,25 +353,28 @@ $(velocyto_$(1)): $(qc_$(1)) $(genome_ref) $(repeat_msk)
 	mkdir -p $(tmpdir)/$(1)/velocyto
 	$(call conda_run,scbolt-core) python $(scripts_dir)/utils/adata_conversion.py \
 		$$(@D)/counts.loom $(tmpdir)/$(1)/velocyto/counts.h5ad --from loom --to h5ad \
-		--remove-positions --sort
+		--remove-positions --sort \
+		$(gene_name_standardization_arg)
 	$(call finalize_velocyto_h5ad,$(tmpdir)/$(1)/velocyto/counts.h5ad,$$@)
 	$$(call write_scbolt_metadata,velocyto,$$(velocyto_$(1)))
 endif
 endif
 
-$(filtering_$(1)): $(count_input_$(1)) $(if $(filter true,$(CC_CORRECTION)),$(if $(filter mouse,$(ORGANISM)),$(cc_markers))) $(if $(geneinfo_dependency),| $(geneinfo_dependency))
+$(filtering_outputs_$(1)) &: $(count_input_$(1)) $(if $(filter true,$(CC_CORRECTION)),$(if $(filter mouse,$(ORGANISM)),$(cc_markers))) $(if $(geneinfo_dependency),| $(geneinfo_dependency))
 	$(call print_rule,filtering,$(1))
 	$(require_filtering_parameters)
 	mkdir -p $$(@D)
 	$(call conda_run,scbolt-core) python $(scripts_dir)/prep/filter.py \
-		$$(firstword $$^) $$@ $(if $(filter true,$(CC_CORRECTION)),$(if $(filter mouse,$(ORGANISM)),--marker $$(lastword $$^))) \
+		$$(firstword $$^) $$(filtering_h5ad_$(1)) $(if $(filter true,$(CC_CORRECTION)),$(if $(filter mouse,$(ORGANISM)),--marker $$(lastword $$^))) \
+		--undetected-genes $$(filtering_undetected_$(1)) \
+		--filtered-out-genes $$(filtering_filtered_out_$(1)) \
 		--expression counts \
 		--gene-dropout $(GENE_DROPOUT) --gene-expression $(GENE_EXPRESSION) --gene-counts $(GENE_COUNTS) \
 		--cell-dropout $(CELL_DROPOUT) --cell-expression $(CELL_EXPRESSION) --cell-reads $(CELL_READS) \
 		--mad-deviation $(MAD_DEVIATION) $(consistent_mad) --mt $(MT) \
 		--organism $(ORGANISM) \
 		$(geneinfo_version_arg)
-	$$(call write_scbolt_metadata,filtering,$$(filtering_$(1)))
+	$$(call write_scbolt_metadata,filtering,$$(filtering_outputs_$(1)))
 
 $(normalization_$(1)): $(filtering_$(1))
 	$(call print_rule,normalization,$(1))
@@ -443,7 +449,7 @@ $(cotan_$(1))&: $(annotation_$(1))
 	$(call print_debug,converting AnnData object to CSV counts)
 	$(call conda_run,scbolt-core) python $(scripts_dir)/utils/adata_conversion.py \
 		$$< $(tmpdir)/$(1)/cotan/barcts.csv --from h5ad --to csv \
-		--expression counts $(cotan_only_hvg)
+		--expression counts $(cotan_only_hvg) $(gene_name_standardization_arg)
 	$(call print_debug,transposing count matrix)
 	ruby -rcsv -e 'puts CSV.parse(STDIN).transpose.map &:to_csv' \
 		< $(tmpdir)/$(1)/cotan/barcts.csv \
@@ -657,7 +663,6 @@ $(bin_cells)&: $(bin_input_h5ads)
 		--representation $(REPRESENTATION) \
 		--quantile $(UNIMODAL_QUANTILE) \
 		--seed $(SEED) \
-		$(zeroes_are_zeroes) \
 		$(bin_scboolseq_hvg)
 	$(call write_scbolt_metadata,bin-cells,$(bin_cells))
 
@@ -757,7 +762,17 @@ $(bin_consensus): $(bin_mstates) $(lastword $(bin_cells)) $(bin_dea)
 		--outfile $@ --pct-bin $(@D)/pct_bin.csv
 	$(call write_scbolt_metadata,bin-consensus,$@)
 
-$(bonesis_model)&: $(bin) $(wildcard $(SPEC_FILE)) $(if $(geneinfo_dependency),| $(geneinfo_dependency))
+$(prior_gene_scope_files)&: $(bin) $(prior_gene_scope_inputs)
+	$(call print_rule,spec,prior-gene-scope)
+	$(call require_prior_parameters,spec)
+	mkdir -p $(@D)
+	$(call conda_run,scbolt-core) python $(scripts_dir)/infer/prior_scope.py \
+		--scope $(PRIOR_GENE_SCOPE) \
+		--metadata $(prior_gene_scope_metadata) \
+		--genes $(prior_gene_scope_genes) \
+		$(prior_gene_scope_source_args)
+
+$(bonesis_model)&: $(bin) $(wildcard $(SPEC_FILE)) $(prior_gene_scope_dependency) $(if $(geneinfo_dependency),| $(geneinfo_dependency))
 	$(call print_rule,spec)
 	$(call require_prior_parameters,spec)
 	$(call check_file,$(SPEC_FILE),SPEC_FILE)
@@ -767,13 +782,14 @@ $(bonesis_model)&: $(bin) $(wildcard $(SPEC_FILE)) $(if $(geneinfo_dependency),|
 		--important-nodes $(word 3,$(bonesis_model)) --mandatory-nodes $(word 4,$(bonesis_model)) \
 		--forbidden-nodes $(word 5,$(bonesis_model)) \
 		--domain $(prior_knowledge) --organism $(ORGANISM) \
+		$(prior_gene_scope_arg) \
 		$(prior_knowledge_args)
 	$(call system_tool,sort) -u $(word 3,$(bonesis_model)) -o $(word 3,$(bonesis_model))
 	$(call system_tool,sort) -u $(word 4,$(bonesis_model)) -o $(word 4,$(bonesis_model))
 	$(call system_tool,sort) -u $(word 5,$(bonesis_model)) -o $(word 5,$(bonesis_model))
-	$(call write_scbolt_metadata,spec,$(bonesis_model))
+	$(call write_scbolt_metadata,spec,$(bonesis_model) $(prior_gene_scope_dependency))
 
-$(max_nodes_soft_solution) $(max_nodes_soft_witness) &: $(bonesis_model) $(if $(geneinfo_dependency),| $(geneinfo_dependency))
+$(max_nodes_soft_solution) $(max_nodes_soft_witness) &: $(bonesis_model) $(prior_gene_scope_dependency) $(if $(geneinfo_dependency),| $(geneinfo_dependency))
 	$(call print_rule,max-nodes-soft)
 	$(call require_bonesis_parameters,max-nodes-soft)
 	$(call require_bool,CLAUSE_CONTINUATION_SOFT,max-nodes-soft)
@@ -804,6 +820,7 @@ $(max_nodes_soft_solution) $(max_nodes_soft_witness) &: $(bonesis_model) $(if $(
 		$(if $(filter true,$(DOMAIN_CONTINUATION_SOFT)),--memory-limit "$(memory_normalized)") \
 		--domain-size-file $(max_nodes_soft_domain_size) \
 		--domain $(prior_knowledge) --organism $(ORGANISM) \
+		$(prior_gene_scope_arg) \
 		$(prior_knowledge_args) \
 		--bonesis-mode soft --max-clauses $(MAX_CLAUSES) \
 		$(if $(strip $(CLINGO_CONFIG_SOFT)),--clingo-configuration $(CLINGO_CONFIG_SOFT)) \
@@ -817,7 +834,7 @@ $(max_nodes_soft_solution) $(max_nodes_soft_witness) &: $(bonesis_model) $(if $(
 	$(call check_inference_status,$(TIMEOUT_SOFT),max-nodes-soft,TIMEOUT_SOFT,,$(max_nodes_soft_domain_size),$(max_nodes_soft_solution),$(max_nodes_soft_solution) $(max_nodes_soft_witness))
 
 ifneq ($(strong_constants_enabled),)
-$(max_consts) $(max_consts_witness) &: $(bonesis_model) $(consts_input) $(consts_input_witness) $(if $(geneinfo_dependency),| $(geneinfo_dependency))
+$(max_consts) $(max_consts_witness) &: $(bonesis_model) $(prior_gene_scope_dependency) $(consts_input) $(consts_input_witness) $(if $(geneinfo_dependency),| $(geneinfo_dependency))
 	$(call print_rule,max-consts)
 	$(call require_bonesis_parameters,max-consts)
 	$(call require_choice,STRONG_CONSTANTS_SCOPE,soft relaxed full,max-consts)
@@ -835,6 +852,7 @@ $(max_consts) $(max_consts_witness) &: $(bonesis_model) $(consts_input) $(consts
 		--asp $(dir $(max_consts))nodes.sh --solution $(max_consts) \
 		--witness $(max_consts_witness) \
 		--domain $(prior_knowledge) --organism $(ORGANISM) \
+		$(prior_gene_scope_arg) \
 		$(prior_knowledge_args) \
 		--bonesis-mode $(consts_mode) --max-clauses $(MAX_CLAUSES) $(min_self_loop_consts) \
 		$(if $(strip $(CLINGO_CONFIG_CONSTS)),--clingo-configuration $(CLINGO_CONFIG_CONSTS)) \
@@ -848,7 +866,7 @@ $(max_consts) $(max_consts_witness) &: $(bonesis_model) $(consts_input) $(consts
 	$(call check_inference_status,$(TIMEOUT_CONSTS),max-consts,TIMEOUT_CONSTS,,$(consts_input),$(max_consts),$(max_consts) $(max_consts_witness))
 endif
 
-$(max_nodes_relaxed) $(max_nodes_relaxed_witness) &: $(bonesis_model) $(relaxed_input) $(relaxed_input_witness) $(if $(geneinfo_dependency),| $(geneinfo_dependency))
+$(max_nodes_relaxed) $(max_nodes_relaxed_witness) &: $(bonesis_model) $(prior_gene_scope_dependency) $(relaxed_input) $(relaxed_input_witness) $(if $(geneinfo_dependency),| $(geneinfo_dependency))
 	$(call print_rule,max-nodes-relaxed)
 	$(call require_bonesis_parameters,max-nodes-relaxed)
 	$(call require_optional_positive_integer,BOUNDED_NONREACH)
@@ -880,6 +898,7 @@ $(max_nodes_relaxed) $(max_nodes_relaxed_witness) &: $(bonesis_model) $(relaxed_
 		--domain-continuation-seed $(SEED) \
 		$(if $(filter true,$(DOMAIN_CONTINUATION_RELAXED)),--memory-limit "$(memory_normalized)") \
 		--domain $(prior_knowledge) --organism $(ORGANISM) \
+		$(prior_gene_scope_arg) \
 		$(prior_knowledge_args) \
 		--bonesis-mode relaxed --max-clauses $(MAX_CLAUSES) \
 		$(if $(strip $(BOUNDED_NONREACH)),--bounded-nonreach $(BOUNDED_NONREACH)) \
@@ -898,7 +917,7 @@ $(max_nodes_relaxed) $(max_nodes_relaxed_witness) &: $(bonesis_model) $(relaxed_
 	fi; \
 	$(call system_tool,rm) -f $(@D)/.forwarded
 
-$(max_nodes_seed)&: $(bonesis_model) $(full_input) $(full_input_witness) $(if $(geneinfo_dependency),| $(geneinfo_dependency))
+$(max_nodes_seed)&: $(bonesis_model) $(prior_gene_scope_dependency) $(full_input) $(full_input_witness) $(if $(geneinfo_dependency),| $(geneinfo_dependency))
 	$(call print_rule,max-nodes-seed)
 	$(call require_bonesis_parameters,max-nodes-seed)
 	$(call require_optional_positive_integer,BOUNDED_NONREACH)
@@ -931,6 +950,7 @@ $(max_nodes_seed)&: $(bonesis_model) $(full_input) $(full_input_witness) $(if $(
 		--domain-continuation-seed $(SEED) \
 		$(if $(filter true,$(DOMAIN_CONTINUATION_SEED)),--memory-limit "$(memory_normalized)") \
 		--domain $(prior_knowledge) --organism $(ORGANISM) \
+		$(prior_gene_scope_arg) \
 		$(prior_knowledge_args) \
 		--bonesis-mode hard --max-clauses $(MAX_CLAUSES) \
 		$(if $(strip $(BOUNDED_NONREACH)),--bounded-nonreach $(BOUNDED_NONREACH)) \
@@ -949,7 +969,7 @@ $(max_nodes_seed)&: $(bonesis_model) $(full_input) $(full_input_witness) $(if $(
 	fi; \
 	$(call system_tool,rm) -f $(@D)/.forwarded
 
-$(max_nodes_lock) $(max_nodes_lock_witness) &: $(bonesis_model) $(full_input) $(max_nodes_seed) $(if $(geneinfo_dependency),| $(geneinfo_dependency))
+$(max_nodes_lock) $(max_nodes_lock_witness) &: $(bonesis_model) $(prior_gene_scope_dependency) $(full_input) $(max_nodes_seed) $(if $(geneinfo_dependency),| $(geneinfo_dependency))
 	$(call print_rule,max-nodes-lock)
 	$(call require_bonesis_parameters,max-nodes-lock)
 	$(call require_optional_positive_integer,BOUNDED_NONREACH)
@@ -1004,6 +1024,7 @@ $(max_nodes_lock) $(max_nodes_lock_witness) &: $(bonesis_model) $(full_input) $(
 			--domain-continuation-seed $(SEED) \
 			$(if $(filter true,$(DOMAIN_CONTINUATION_LOCK)),--memory-limit "$(memory_normalized)") \
 			--domain $(prior_knowledge) --organism $(ORGANISM) \
+			$(prior_gene_scope_arg) \
 			$(prior_knowledge_args) \
 			--bonesis-mode hard --max-clauses $(MAX_CLAUSES) \
 			$(if $(strip $(BOUNDED_NONREACH)),--bounded-nonreach $(BOUNDED_NONREACH)) \
@@ -1022,7 +1043,7 @@ $(max_nodes_lock) $(max_nodes_lock_witness) &: $(bonesis_model) $(full_input) $(
 __check-bn-min-outputs:
 	$(call check_bn_outputs,$(bn_min_dir),bn-min,$(CONFIG_FORMATS),$(GRAPH_FORMATS),$(INFER_LIMIT))
 
-$(bn_min): $(bonesis_model) $(final_selection) | __check-bn-min-outputs $(geneinfo_dependency)
+$(bn_min): $(bonesis_model) $(prior_gene_scope_dependency) $(final_selection) | __check-bn-min-outputs $(geneinfo_dependency)
 	$(call print_rule,bn-min)
 	$(call require_bonesis_parameters,bn-min)
 	$(call require_optional_positive_integer,BOUNDED_NONREACH)
@@ -1036,6 +1057,7 @@ $(bn_min): $(bonesis_model) $(final_selection) | __check-bn-min-outputs $(genein
 		--solution $(bn_min_dir) \
 		--domain $(prior_knowledge) \
 		--organism $(ORGANISM) \
+		$(prior_gene_scope_arg) \
 		$(prior_knowledge_args) \
 		--max-clauses $(MAX_CLAUSES) \
 		$(if $(strip $(BOUNDED_NONREACH)),--bounded-nonreach $(BOUNDED_NONREACH)) $(min_self_loop_infer) \
@@ -1053,7 +1075,7 @@ __check-bn-submin-outputs:
 __check-bn-diverse-outputs:
 	$(call check_bn_outputs,$(bn_diverse_dir),bn-diverse,$(CONFIG_FORMATS),$(GRAPH_FORMATS),$(INFER_LIMIT))
 
-$(bn_submin)&: $(bonesis_model) $(final_selection) $(final_selection_witness) | __check-bn-submin-outputs $(geneinfo_dependency)
+$(bn_submin)&: $(bonesis_model) $(prior_gene_scope_dependency) $(final_selection) $(final_selection_witness) | __check-bn-submin-outputs $(geneinfo_dependency)
 	$(call print_rule,bn-submin)
 	$(call require_bonesis_parameters,bn-submin)
 	$(call require_optional_positive_integer,BOUNDED_NONREACH)
@@ -1066,6 +1088,7 @@ $(bn_submin)&: $(bonesis_model) $(final_selection) $(final_selection_witness) | 
 		--solution $(bn_submin_dir) \
 		--domain $(prior_knowledge) \
 		--organism $(ORGANISM) \
+		$(prior_gene_scope_arg) \
 		$(prior_knowledge_args) \
 		--max-clauses $(MAX_CLAUSES) \
 		$(if $(strip $(BOUNDED_NONREACH)),--bounded-nonreach $(BOUNDED_NONREACH)) \
@@ -1077,7 +1100,7 @@ $(bn_submin)&: $(bonesis_model) $(final_selection) $(final_selection_witness) | 
 		--remove-isolated-nodes
 	$(call write_scbolt_metadata,bn-submin,$(bn_submin_metadata))
 
-$(bn_diverse)&: $(bonesis_model) $(final_selection) | __check-bn-diverse-outputs $(geneinfo_dependency)
+$(bn_diverse)&: $(bonesis_model) $(prior_gene_scope_dependency) $(final_selection) | __check-bn-diverse-outputs $(geneinfo_dependency)
 	$(call print_rule,bn-diverse)
 	$(call require_bonesis_parameters,bn-diverse)
 	$(call require_optional_positive_integer,BOUNDED_NONREACH)
@@ -1090,6 +1113,7 @@ $(bn_diverse)&: $(bonesis_model) $(final_selection) | __check-bn-diverse-outputs
 		--solution $(bn_diverse_dir) \
 		--domain $(prior_knowledge) \
 		--organism $(ORGANISM) \
+		$(prior_gene_scope_arg) \
 		$(prior_knowledge_args) \
 		--max-clauses $(MAX_CLAUSES) \
 		$(if $(strip $(BOUNDED_NONREACH)),--bounded-nonreach $(BOUNDED_NONREACH)) \

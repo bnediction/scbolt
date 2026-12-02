@@ -80,6 +80,7 @@ def _parameters() -> dict[str, Parameter]:
     add("memory", "MEMORY", SCALAR)
     add("jobs", "JOBS", INTEGER)
     add("seed", "SEED", INTEGER)
+    add("standardize-gene-names", "STANDARDIZE_GENE_NAMES", BOOLEAN)
     add("openblas-core-type", "OPENBLAS_CORETYPE")
     add("organism", "ORGANISM")
     add("conditions", "CONDITIONS", STRING_LIST)
@@ -195,7 +196,6 @@ def _parameters() -> dict[str, Parameter]:
     add("scboolseq-openblas-threads", "SCBOOLSEQ_OPENBLAS_THREADS", SCALAR)
     add("scboolseq-omp-threads", "SCBOOLSEQ_OMP_THREADS", SCALAR)
     add("unimodal-quantile", "UNIMODAL_QUANTILE", NUMBER)
-    add("zeroes-are-zeroes", "ZEROES_ARE_ZEROES", BOOLEAN)
     add("undefined-threshold", "NANS_THRESHOLD", NUMBER)
     add("bimodal-threshold", "BIMODAL_THRESHOLD", NUMBER)
     add("zero-inflated-threshold", "ZEROINF_THRESHOLD", NUMBER)
@@ -206,6 +206,11 @@ def _parameters() -> dict[str, Parameter]:
     add("binarization-alpha", "BIN_ALPHA", NUMBER)
 
     add("prior-knowledge", "PRIOR_KNOWLEDGE")
+    add(
+        "prior-gene-scope",
+        "PRIOR_GENE_SCOPE",
+        choices=("all", "input", "detected", "filtered"),
+    )
     add("geneinfo-version", "GENEINFO_VERSION")
     add("omnipath-version", "OMNIPATH_VERSION")
     add("hcop-version", "HCOP_VERSION")

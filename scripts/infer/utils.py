@@ -10,11 +10,15 @@ import pandas as pd
 from pandas import DataFrame
 from pandas._typing import Axis
 from scbolt import cli, console
+from scbolt.genes import get_gene_identifiers
+from scbolt.inference._prior import load_prior_gene_set
 from scbolt.runtime import get_clingo_parallel_mode, parse_solver_timeout
 
 
 def add_bonesis_arguments(parser: argparse.ArgumentParser) -> None:
     """Add model, domain and solver arguments shared by selection and inference."""
+
+    cli.add_gene_name_standardization_argument(parser)
 
     parser.add_argument(
         "spec",
@@ -38,6 +42,15 @@ def add_bonesis_arguments(parser: argparse.ArgumentParser) -> None:
         required=False,
         metavar="FILE",
         help="file with one node per line (txt format)",
+    )
+    parser.add_argument(
+        "--prior-gene-scope-file",
+        dest="prior_gene_scope_file",
+        type=lambda x: Path(x).resolve(),
+        required=False,
+        default=None,
+        metavar="FILE",
+        help="resolved transcriptomic restriction for the prior network",
     )
     parser.add_argument(
         "--asp",
@@ -250,9 +263,10 @@ def initialize_bonesis(
     clingo_parallel_jobs, clingo_parallel_option = get_clingo_parallel_mode(args.jobs)
     bonesis.settings["parallel"] = clingo_parallel_jobs
 
-    identifiers = bt.resources.ncbi.identifiers(
-        organism=args.organism,
-        version=args.geneinfo_version,
+    identifiers = get_gene_identifiers(
+        args.organism,
+        args.geneinfo_version,
+        standardize=args.standardize_gene_names,
     )
     console.print_task(
         "loading partially binarized metastates "
@@ -291,8 +305,15 @@ def initialize_bonesis(
             forbidden_nodes = {
                 line.rstrip() for line in file if line.rstrip()
             }
-        forbidden_nodes = set(identifiers(forbidden_nodes))
+        if identifiers is not None:
+            forbidden_nodes = set(identifiers(forbidden_nodes))
         grn = remove_forbidden_nodes(grn, forbidden_nodes)
+    if args.prior_gene_scope_file is not None:
+        grn = restrict_prior_network(
+            grn,
+            args.prior_gene_scope_file,
+            identifiers,
+        )
     if args.filter_grn:
         console.print_info(f"filtering prior network (genes={args.filter_grn})")
         with open(args.filter_grn) as file:
@@ -496,3 +517,34 @@ def remove_forbidden_nodes(grn: Any, forbidden_nodes: set[str]) -> Any:
         f"removed={len(forbidden_in_domain)})"
     )
     return grn.subgraph(prior_nodes - forbidden_nodes)
+
+
+def restrict_prior_network(
+    grn: Any,
+    descriptor_file: str | Path,
+    identifiers: Any,
+) -> Any:
+    """Apply a resolved transcriptomic gene scope to a prior network."""
+
+    descriptor, genes = load_prior_gene_set(descriptor_file)
+    if descriptor["mode"] == "all":
+        return grn
+
+    genes = set(identifiers(genes)) if genes and identifiers is not None else set(genes)
+    prior_nodes = set(grn.nodes)
+    if descriptor["mode"] == "include":
+        kept_nodes = prior_nodes & genes
+    else:
+        kept_nodes = prior_nodes - genes
+
+    retained_fraction = (
+        100 * len(kept_nodes) / len(prior_nodes) if prior_nodes else 0
+    )
+    console.print_info(
+        "restricting prior network by transcriptomic support "
+        f"(scope={descriptor['effective']}, mode={descriptor['mode']}, "
+        f"kept={len(kept_nodes)}/{len(prior_nodes)} "
+        f"({retained_fraction:.1f}%), "
+        f"removed={len(prior_nodes) - len(kept_nodes)})"
+    )
+    return grn.subgraph(kept_nodes)

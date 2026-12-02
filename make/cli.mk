@@ -65,7 +65,7 @@ module_help_prior_note_targets = \
 	bn-min bn-submin bn-diverse
 module_help_has_prior_note = $(filter $(module_help_prior_note_targets),$(module_help_target))
 module_help_hidden_params = \
-	$(if $(module_help_has_prior_note),$(prior_knowledge_params))
+	$(if $(module_help_has_prior_note),$(filter-out STANDARDIZE_GENE_NAMES,$(prior_knowledge_params)))
 module_help_params = $(call uniq,$(filter-out $(module_help_hidden_params),\
 	$(target_params_$(module_help_target))))
 module_help_deps = $(call uniq,$(progress_deps_$(module_help_target)))
@@ -172,10 +172,19 @@ show_config_inference_modules = \
 	bn-min bn-submin bn-diverse
 show_config_has_inference = $(filter $(show_config_inference_modules),$(show_config_param_modules))
 show_config_inference_params = \
-	PRIOR_KNOWLEDGE OMNIPATH_VERSION HCOP_VERSION \
+	PRIOR_KNOWLEDGE PRIOR_GENE_SCOPE OMNIPATH_VERSION HCOP_VERSION \
 	DOROTHEA_API DOROTHEA_COMPATIBILITY DOROTHEA_LEVELS MAX_CLAUSES \
 	STRONG_CONSTANTS_SCOPE
 show_config_has_omics_hvg = $(filter clustering,$(show_config_modules))
+
+.PHONY: __prior-gene-scope-preflight
+__prior-gene-scope-preflight:
+	@printf '%s\t%s\n' \
+		'requested' '$(PRIOR_GENE_SCOPE)' \
+		'valid' '$(if $(filter $(PRIOR_GENE_SCOPE),$(prior_gene_scopes)),true,false)' \
+		'effective' '$(prior_gene_scope_effective)' \
+		'status' '$(prior_gene_scope_status)' \
+		'reason' '$(prior_gene_scope_reason)'
 show_config_bin_hvg_modules = bin-cells bin-dea bin-consensus spec
 show_config_has_bin_hvg = \
 	$(filter $(show_config_bin_hvg_modules),$(show_config_param_modules))
@@ -348,6 +357,7 @@ $(if $(strip $(show_config_has_inference)),\
 @printf '\nInference\n'
 @printf '%s\n' '---------'
 @printf '%-16s : %s\n' 'Prior knowledge' "$(call show_config_display_value,$(PRIOR_KNOWLEDGE))"
+@printf '%-16s : %s\n' 'Prior genes' "$(call show_config_display_value,$(PRIOR_GENE_SCOPE))"
 $(if $(filter collectri dorothea,$(PRIOR_KNOWLEDGE)),@printf '%-16s : %s\n' 'OmniPath' "$(call show_config_display_value,$(OMNIPATH_VERSION))")
 $(if $(filter collectri dorothea,$(PRIOR_KNOWLEDGE)),@printf '%-16s : %s\n' 'HCOP' "$(call show_config_display_value,$(HCOP_VERSION))")
 $(if $(filter dorothea,$(PRIOR_KNOWLEDGE)),@printf '%-16s : %s\n' 'DoRothEA API' "$(call show_config_display_value,$(DOROTHEA_API))")
@@ -387,8 +397,9 @@ define show_config_print
 @printf '%-13s : %s\n\n' 'Project dir' "$(show_config_project_dir)"
 @printf 'Workflow\n'
 @printf '%s\n' '--------'
-@printf '%-14s : %s\n' 'Representation' "$(call show_config_display_value,$(REPRESENTATION))"
-@printf '%-14s : %s\n\n' 'Label column' "$(call show_config_display_value,$(LABEL_COL))"
+@printf '%-22s : %s\n' 'Representation' "$(call show_config_display_value,$(REPRESENTATION))"
+@printf '%-22s : %s\n' 'Label column' "$(call show_config_display_value,$(LABEL_COL))"
+@printf '%-22s : %s\n\n' 'Standardize gene names' "$(call show_config_display_value,$(STANDARDIZE_GENE_NAMES))"
 @printf 'Methods\n'
 @printf '%s\n' '-------'
 @printf '%-14s : %s\n' 'Embedding' "$(call show_config_display_value,$(show_config_macrostate_embedding))"

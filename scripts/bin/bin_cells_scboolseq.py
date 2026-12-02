@@ -97,19 +97,8 @@ def main() -> None:
         required=False,
         default=0.10,
         help=(
-            "quantile used to classify cells as inactive/active when learned distribution "
-            "is unimodal (default: 0.10)"
-        ),
-    )
-
-    parser.add_argument(
-        "--zeroes-are-zeroes",
-        dest="zeroes_are_zeroes",
-        required=False,
-        action="store_true",
-        help=(
-            "binarize zero values to zero instead of NaN when learned distribution is "
-            "zero-inflated"
+            "quantile used to classify cells as inactive/active when the learned "
+            "distribution is unimodal or zero-inflated (default: 0.10)"
         ),
     )
 
@@ -159,7 +148,6 @@ def main() -> None:
     scbool = scBoolSeq(
         margin_quantile=args.quantile,
         zeroinf_binarizer="quantile",
-        zeroes_are=0 if args.zeroes_are_zeroes else np.nan,
     )
 
     console.print_info("estimating parametric distributions")

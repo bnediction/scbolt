@@ -142,6 +142,15 @@ mandatory-nodes: []
 forbidden-nodes: []
 ```
 
+`standardize-gene-names` defaults to `true` throughout the pipeline. Set it to
+`false` to preserve names in input data, custom prior networks, and gene lists;
+the names then need to match exactly. Built-in priors keep their resource names.
+
+Filtering still sums counts for genes with identical names when standardization
+is disabled.
+Compatible duplicate observations are merged with a warning showing the retained
+values; contradictory values stop the run and list all conflicts.
+
 To keep an alternative hypothesis separate, select another inference directory
 and specification:
 
@@ -171,6 +180,7 @@ absolute paths and parent traversal with `..` are rejected.
 | `memory` | Memory budget; integers are interpreted as GB. | `50GB` |
 | `jobs` | Maximum number of parallel workflow jobs. | `16` |
 | `seed` | Shared random seed. | `10` |
+| `standardize-gene-names` | Standardize gene names across the pipeline; `false` preserves input names. | `true` |
 | `openblas-core-type` | OpenBLAS profile; automatic by default if `HASWELL` is unsupported. | `HASWELL` |
 | `organism` | Organism for gene resources (`mouse`, `human`, `escherichia-coli`). | `null` |
 | `conditions` | Ordered conditions; inferred when omitted, or `[]` for an unnamed project. | Automatic |
@@ -292,8 +302,7 @@ Runs are always recorded in the project log directory.
 | `scboolseq-only-hvg` | Restrict scBoolSeq to HVGs. | `true` |
 | `scboolseq-openblas-threads` | OpenBLAS threads for scBoolSeq (`auto` or a positive integer). | `auto` |
 | `scboolseq-omp-threads` | OpenMP threads for scBoolSeq (`auto` or a positive integer). | `auto` |
-| `unimodal-quantile` | Quantile threshold for unimodal genes. | `0.10` |
-| `zeroes-are-zeroes` | Set zero-inflated zeroes to 0. | `true` |
+| `unimodal-quantile` | Quantile threshold for unimodal and zero-inflated genes. | `0.10` |
 | `undefined-threshold` | Maximum undefined fraction. | `0.3` |
 | `bimodal-threshold` | Vote threshold for bimodal genes. | `0.7` |
 | `zero-inflated-threshold` | Zero-inflated vote threshold. | `0.7` |
@@ -308,6 +317,7 @@ Runs are always recorded in the project log directory.
 | Parameter | Use | Default |
 | --- | --- | --- |
 | `prior-knowledge` | Prior regulatory resource (`collectri`, `dorothea`, or a file). | `collectri` |
+| `prior-gene-scope` | Transcriptomic restriction of prior genes (`all`, `input`, `detected`, `filtered`). | `input` |
 | `geneinfo-version` | NCBI gene_info source (`bundled`, `latest`, or a file). | `bundled` |
 | `omnipath-version` | OmniPath resource version (`latest` or a date). | `latest` |
 | `hcop-version` | HCOP orthology source (`bundled`, `latest`, or a file). | `bundled` |
@@ -343,3 +353,22 @@ Runs are always recorded in the project log directory.
 
 The stage placeholder is one of `soft`, `consts`, `relaxed`, `seed`, or
 `lock`. Clause and domain continuation switches do not apply to `consts`.
+
+`prior-gene-scope` restricts the regulatory domain before gene selection:
+
+- `all` preserves the complete configured prior;
+- `input` keeps genes represented in the binarization table, including
+  entirely undefined columns, or in the latest available AnnData inputs;
+- `detected` removes genes undetected in every condition;
+- `filtered` removes genes that fail gene filtering in every condition.
+
+When several late H5AD inputs are used directly, their positive gene sets are
+combined by union. Conversely, the per-condition negative lists used by
+`detected` and `filtered` are combined by intersection, so a gene is removed
+only when no condition supports it. The final multi-condition binarization
+table uses the shared feature space; consequently, `input` can be more
+restrictive than `filtered`, which may retain a gene supported in only one
+condition. `input` also remains available when `binarization-file` is the
+workflow entry point. If the requested evidence is unavailable, scBOLT emits a
+warning and uses `all`; a mandatory node excluded by an applied scope is an
+error.

@@ -214,6 +214,7 @@ def subset_minimal_fingerprint(
         "mpbn": package_version("mpbn"),
         "omnipath_version": str(args.omnipath_version),
         "organism": args.organism,
+        "standardize_gene_names": args.standardize_gene_names,
         "remove_isolated_nodes": args.remove_isolated_nodes,
         "separator": args.sep,
     }

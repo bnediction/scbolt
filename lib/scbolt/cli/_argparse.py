@@ -11,6 +11,18 @@ from pathlib import Path
 from typing import cast
 
 
+def add_gene_name_standardization_argument(parser: argparse.ArgumentParser) -> None:
+    """Add the gene-name policy shared by workflow scripts."""
+
+    parser.add_argument(
+        "--standardize-gene-names",
+        action=Store_boolean,
+        choices=("true", "false"),
+        default=True,
+        help="standardize gene names using NCBI resources (default: true)",
+    )
+
+
 class HelpFormatter(argparse.HelpFormatter):
     """Wrap argparse help while preserving explicit line breaks."""
 

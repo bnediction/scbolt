@@ -76,6 +76,7 @@ Closed-value parameters complete to their supported choices. Examples include:
 --organism=                 mouse human
 --omics-hvg-method=         loess binning
 --dorothea-api=             modern legacy
+--prior-gene-scope=         all input detected filtered
 --clingo-mode-seed=         opt optN ignore
 --clingo-strategy-seed=     bb bb,lin bb,hier bb,inc bb,dec
                             usc usc,oll usc,one usc,k usc,pmres

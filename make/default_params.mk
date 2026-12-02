@@ -21,6 +21,7 @@ $(eval PARAMS ?= params.mk)  # user parameter file (resolved relative to scBOLT 
 MEMORY ?= 50
 JOBS ?= 16
 SEED ?= 10
+STANDARDIZE_GENE_NAMES ?= true
 LOGGING ?= true
 
 ## RUNTIME ##
@@ -226,8 +227,7 @@ $(eval BIN_METHOD ?= consensus)             # binarization method
 $(eval BIN_SCBOOLSEQ_ONLY_HVG ?= true)      # use only HVGs for scBoolSeq binarization
 $(eval SCBOOLSEQ_OPENBLAS_THREADS ?= auto)  # OpenBLAS threads used by scBoolSeq
 $(eval SCBOOLSEQ_OMP_THREADS ?= auto)       # OpenMP threads used by scBoolSeq
-$(eval UNIMODAL_QUANTILE ?= 0.10)           # quantile threshold for unimodal genes
-$(eval ZEROES_ARE_ZEROES ?= true)           # set zero-inflated zeroes to 0
+$(eval UNIMODAL_QUANTILE ?= 0.10)           # quantile threshold for unimodal/zero-inflated genes
 
 ## BIN-SCBOOLSEQ ##
 # NANS_THRESHOLD is in [0,1]. Other vote thresholds are in [0.5,1].
@@ -274,6 +274,7 @@ $(eval MAX_CLAUSES ?= 8)                    # maximum conjunctive terms per Bool
 $(eval BOUNDED_NONREACH ?=)                 # optional non-reachability certificate iterations
 $(eval STRONG_CONSTANTS_SCOPE ?= soft)      # stage used to eliminate strong constants
 $(eval PRIOR_KNOWLEDGE ?= collectri)        # prior GRN domain
+$(eval PRIOR_GENE_SCOPE ?= input)           # transcriptomic support required for prior genes
 $(eval GENEINFO_VERSION ?= bundled)         # NCBI gene_info source
 $(eval OMNIPATH_VERSION ?= latest)          # OmniPath resource version
 $(eval HCOP_VERSION ?= bundled)             # HCOP orthology version

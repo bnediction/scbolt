@@ -132,7 +132,7 @@ def main() -> None:
         help="output file compression (if output format is h5ad)",
     )
 
-
+    cli.add_gene_name_standardization_argument(parser)
     args = parser.parse_args()
 
     from_format = args.from_format
@@ -181,7 +181,7 @@ def main() -> None:
         metadata_d = {info[0]: info[1] for info in split_metadata(args.metadata)}
         add_metadata(adata, **metadata_d)
 
-    if args.standardization:
+    if args.standardization and args.standardize_gene_names:
         console.print_info("standardizing gene names")
         adata.var["symbol"] = list(adata.var.index)
         for input_type in ["name", "gene_id", "ensembl_id"]:

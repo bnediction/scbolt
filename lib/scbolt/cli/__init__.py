@@ -19,9 +19,11 @@ from ._argparse import (
     Store_type,
     Store_version,
     Str_or_min_and_max,
+    add_gene_name_standardization_argument,
 )
 
 __all__ = [
+    "add_gene_name_standardization_argument",
     "Bonesis_domain",
     "Bonesis_mode",
     "Clingo_mode",

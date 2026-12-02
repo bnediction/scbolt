@@ -19,10 +19,13 @@ jobs:
       - run: python3 tests/unit/test_domain_continuation.py
       - run: python3 tests/unit/test_witness_propagation.py
       - run: python3 tests/unit/test_strong_constants_scope.py
+      - run: python3 tests/unit/test_prior_gene_scope.py
+      - run: python3 tests/unit/test_prior_gene_scope_routing.py
       - run: python3 tests/unit/test_expression_layers.py
       - run: python3 tests/unit/test_plotting.py
       - run: python3 tests/unit/test_script_entrypoints.py
       - run: python3 tests/unit/test_model_specification.py
+      - run: python3 tests/unit/test_gene_name_standardization.py
       - run: bash tests/unit/test_forbidden_nodes.sh
       - run: python3 tests/unit/test_solver_timeout.py
       - run: python3 tests/unit/test_subset_minimal_parallel.py
@@ -180,6 +183,7 @@ jobs:
           python-version: "3.11"
       - run: python -m pip install pandas pyyaml
       - run: python tests/regression/test_annotation_composition.py
+      - run: python tests/regression/test_observation_gene_names.py
       - run: bash tests/regression/test_clean_sidecars.sh
       - run: bash tests/regression/test_gene_selection_partial_outputs.sh
       - run: bash tests/regression/test_inference_timeout.sh

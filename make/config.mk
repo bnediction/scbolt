@@ -756,8 +756,7 @@ define require_bin_cells_parameters
 $(call require_bool,BIN_SCBOOLSEQ_ONLY_HVG,bin-cells); \
 $(call require_positive_integer,SCBOOLSEQ_OPENBLAS_THREADS); \
 $(call require_positive_integer,SCBOOLSEQ_OMP_THREADS); \
-$(call require_float,UNIMODAL_QUANTILE); \
-$(call require_bool,ZEROES_ARE_ZEROES,bin-cells)
+$(call require_float,UNIMODAL_QUANTILE)
 endef
 
 define require_bin_hvg_parameters
@@ -783,6 +782,7 @@ require_binarization_parameters = $(call require_choice,BIN_METHOD,scboolseq dea
 
 define require_prior_parameters
 $(call require_prior_knowledge,$(1)); \
+$(call require_choice,PRIOR_GENE_SCOPE,$(prior_gene_scopes),$(1)); \
 $(call require_hcop_version,$(1)); \
 $(call require_dorothea_api,$(1)); \
 $(call require_dorothea_compatibility,$(1)); \
@@ -840,6 +840,14 @@ public_parameter_variable = SCBOLT_PUBLIC_PARAMETER_$(call internal_parameter_na
 parameter_name = $(strip $(if $($(call public_parameter_variable,$(1))),\
 	$($(call public_parameter_variable,$(1))),\
 	$(call internal_parameter_name,$(1))))
+ifeq ($(strip $(filter check config help module-help progress dry-run clean,$(MAKECMDGOALS)) $(__check_mode) $(filter true,$(HELP))),)
+ifneq ($(words $(filter true false,$(STANDARDIZE_GENE_NAMES))),1)
+$(error unsupported value for parameter standardize-gene-names: $(STANDARDIZE_GENE_NAMES) (supported values: true, false))
+endif
+ifneq ($(words $(STANDARDIZE_GENE_NAMES)),1)
+$(error unsupported value for parameter standardize-gene-names: $(STANDARDIZE_GENE_NAMES) (supported values: true, false))
+endif
+endif
 strong_constants_scopes := soft relaxed full none
 strong_constants_scope_valid := $(filter $(STRONG_CONSTANTS_SCOPE),$(strong_constants_scopes))
 ifeq ($(strip $(filter check __%,$(MAKECMDGOALS)) $(__check_mode)),)

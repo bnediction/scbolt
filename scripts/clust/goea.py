@@ -128,6 +128,7 @@ def main() -> None:
         help="NCBI gene_info source used for gene name standardization (default: bundled)",
     )
 
+    cli.add_gene_name_standardization_argument(parser)
     args = parser.parse_args()
 
     if args.gene2go is None and args.annotations is None:
