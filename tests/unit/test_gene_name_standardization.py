@@ -7,6 +7,7 @@ import contextlib
 import io
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,10 +17,25 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "lib"))
 
 from scbolt import cli  # noqa: E402
-from scbolt.genes import get_gene_identifiers  # noqa: E402
+from scbolt.genes import (  # noqa: E402
+    gene_name_standardization_enabled,
+    get_gene_identifiers,
+    match_gene_names,
+)
 
 
 class GeneNameStandardizationTests(unittest.TestCase):
+    def test_only_user_inputs_can_disable_standardization(self) -> None:
+        for source in ("user", "pipeline", "builtin"):
+            with self.subTest(source=source):
+                self.assertTrue(gene_name_standardization_enabled(True, source=source))
+                self.assertEqual(
+                    gene_name_standardization_enabled(False, source=source),
+                    source != "user",
+                )
+        with self.assertRaises(ValueError):
+            gene_name_standardization_enabled(False, source="unknown")
+
     def test_disabled_policy_does_not_load_ncbi_resources(self) -> None:
         with mock.patch.dict(sys.modules, {"bonesistools": None}):
             self.assertIsNone(get_gene_identifiers("mouse", standardize=False))
@@ -34,6 +50,53 @@ class GeneNameStandardizationTests(unittest.TestCase):
 
         self.assertIs(result, identifiers.return_value)
         identifiers.assert_called_once_with(organism="mouse", version="bundled")
+
+    def test_builtin_resources_are_loaded_even_when_user_names_are_preserved(
+        self,
+    ) -> None:
+        converter = mock.Mock()
+        factory = mock.Mock(return_value=converter)
+        module = SimpleNamespace(
+            resources=SimpleNamespace(ncbi=SimpleNamespace(identifiers=factory))
+        )
+        with mock.patch.dict(sys.modules, {"bonesistools": module}):
+            self.assertIs(
+                get_gene_identifiers("mouse", standardize=False, source="builtin"),
+                converter,
+            )
+
+    def test_annotation_mapping_preserves_a_mixed_target_index(self) -> None:
+        gene_ids = {"TP53": "7157", "HGNC:11998": "7157", "MYC": "4609", "4609": "4609"}
+        converter = SimpleNamespace(
+            convert_sequence=lambda values, **kwargs: [
+                gene_ids.get(value) for value in values
+            ]
+        )
+        targets = ["HGNC:11998", "4609", "unknown"]
+        original = targets.copy()
+        matches = match_gene_names(
+            ["TP53", "MYC", "unknown", "absent"], targets, converter
+        )
+        self.assertEqual(
+            matches,
+            {
+                "TP53": "HGNC:11998",
+                "MYC": "4609",
+                "unknown": "unknown",
+                "absent": "absent",
+            },
+        )
+        self.assertEqual(targets, original)
+
+    def test_exact_annotation_names_take_priority_over_equivalent_aliases(self) -> None:
+        converter = SimpleNamespace(
+            convert_sequence=lambda values, **kwargs: ["1"] * len(values)
+        )
+        self.assertEqual(match_gene_names(["A"], ["alias", "A"], converter), {"A": "A"})
+        with self.assertWarns(UserWarning):
+            self.assertEqual(
+                match_gene_names(["A"], ["alias", "other"], converter), {"A": "alias"}
+            )
 
     def test_script_argument_defaults_to_true_and_accepts_false(self) -> None:
         parser = argparse.ArgumentParser()
@@ -56,6 +119,7 @@ class GeneNameStandardizationTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("--standardize-gene-names true", result.stdout)
+        self.assertIn("--input-origin pipeline", result.stdout)
         self.assertGreaterEqual(
             result.stdout.count("--standardize-gene-names false"), 8
         )
@@ -66,6 +130,26 @@ class GeneNameStandardizationTests(unittest.TestCase):
             "infer/infer.py",
         ):
             self.assertIn(f"scripts/{script}", result.stdout)
+
+    def test_external_count_files_are_explicit_user_inputs(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            files = [
+                Path(temporary_directory) / f"{condition}.h5ad"
+                for condition in ("ctrl", "treated")
+            ]
+            for file in files:
+                file.touch()
+            result = self._make(
+                "--always-make",
+                "--dry-run",
+                "__filtering",
+                "COUNT_FILES=" + " ".join(map(str, files)),
+                "SRA_CTRL=",
+                "SRA_TREATED=",
+                "STANDARDIZE_GENE_NAMES=false",
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--input-origin user", result.stdout)
 
     def test_gene_name_policy_is_recorded_for_every_direct_consumer(self) -> None:
         modules = (
@@ -120,7 +204,7 @@ class GeneNameStandardizationTests(unittest.TestCase):
         self.assertIn("true (true | false)", result.stdout)
         self.assertIn("match exactly", result.stdout)
         self.assertIn(
-            "Built-in DoRothEA and CollecTRI priors are always standardized.",
+            "Built-in resources and GEO/aligner outputs are always standardized.",
             result.stdout,
         )
 

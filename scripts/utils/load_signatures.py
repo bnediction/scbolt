@@ -111,11 +111,12 @@ def main() -> None:
         args.organism,
         args.geneinfo_version,
         standardize=args.standardize_gene_names,
+        source="builtin",
     )
     if identifiers is not None:
         console.print_info("standardizing signature gene names")
         for k, v in signatures_d.items():
-            signatures_d[k] = identifiers(v)
+            signatures_d[k] = identifiers(v, input_type="auto")
     signatures_d = {
         phenotype: signature for phenotype, signature in signatures_d.items() if signature
     }

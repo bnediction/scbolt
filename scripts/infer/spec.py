@@ -288,9 +288,9 @@ The model specification file (format: yml) recognizes four sections:
     console.print_task("getting binarized states")
 
     if identifiers is not None:
-        important_nodes = set(identifiers(important_nodes))
-        mandatory_nodes = set(identifiers(mandatory_nodes))
-        forbidden_nodes = set(identifiers(forbidden_nodes))
+        important_nodes = set(identifiers(important_nodes, input_type="auto"))
+        mandatory_nodes = set(identifiers(mandatory_nodes, input_type="auto"))
+        forbidden_nodes = set(identifiers(forbidden_nodes, input_type="auto"))
 
     for section, nodes in (
         ("important-nodes", important_nodes),

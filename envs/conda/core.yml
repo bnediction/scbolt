@@ -150,11 +150,13 @@ dependencies:
   - zstd=1.5.7=hb78ec9c_6
   - pip:
       - astutils==0.0.6
-      - bonesistools==1.7.0
+      - bonesistools==1.7.1
       - boolean-py==5.0
       - cffi==2.1.0
       - charset-normalizer==3.4.9
+      - click==8.5.1
       - clingo==5.8.0
+      - cython==3.3.2
       - dd==0.5.7
       - docopt==0.6.2
       - goatools==1.4.4

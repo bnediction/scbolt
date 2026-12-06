@@ -8,6 +8,7 @@ import bonesistools as bt
 import pandas as pd
 import scanpy as sc
 from scbolt import cli, console, omics
+from scbolt.genes import gene_name_standardization_enabled, standardize_anndata_genes
 
 script_name = Path(__file__).name
 
@@ -132,7 +133,7 @@ def main() -> None:
         help="output file compression (if output format is h5ad)",
     )
 
-    cli.add_gene_name_standardization_argument(parser)
+    cli.add_gene_name_standardization_argument(parser, with_origin=True)
     args = parser.parse_args()
 
     from_format = args.from_format
@@ -181,16 +182,11 @@ def main() -> None:
         metadata_d = {info[0]: info[1] for info in split_metadata(args.metadata)}
         add_metadata(adata, **metadata_d)
 
-    if args.standardization and args.standardize_gene_names:
+    if args.standardization and gene_name_standardization_enabled(
+        args.standardize_gene_names, source=args.input_origin
+    ):
         console.print_info("standardizing gene names")
-        adata.var["symbol"] = list(adata.var.index)
-        for input_type in ["name", "gene_id", "ensembl_id"]:
-            bt.omics.pp.convert_gene_identifiers(
-                adata,
-                axis="var",
-                input_type=input_type,
-                copy=False,
-            )
+        standardize_anndata_genes(adata, bt.resources.ncbi.identifiers())
         bt.omics.pp.merge_duplicate_vars(
             adata,
             copy=False,

@@ -43,7 +43,7 @@ def normalize_observation_genes(
     """Merge compatible aliases and reject all conflicting binary values."""
 
     normalized = (
-        identifiers(observations, axis="columns")
+        identifiers(observations, axis="columns", input_type="auto")
         if identifiers is not None
         else observations.copy()
     )

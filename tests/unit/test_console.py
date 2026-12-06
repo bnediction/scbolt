@@ -1,3 +1,4 @@
+import ast
 import contextlib
 import io
 import os
@@ -10,6 +11,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "lib"))
 
 from scbolt import console  # noqa: E402
+
+# STREAM still imports this shared module with Python 3.7.
+ast.parse((REPO_ROOT / "lib/scbolt/console.py").read_text(), feature_version=(3, 7))
 
 
 class TerminalBuffer(io.StringIO):

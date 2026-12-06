@@ -11,7 +11,9 @@ from pathlib import Path
 from typing import cast
 
 
-def add_gene_name_standardization_argument(parser: argparse.ArgumentParser) -> None:
+def add_gene_name_standardization_argument(
+    parser: argparse.ArgumentParser, *, with_origin: bool = False
+) -> None:
     """Add the gene-name policy shared by workflow scripts."""
 
     parser.add_argument(
@@ -19,8 +21,15 @@ def add_gene_name_standardization_argument(parser: argparse.ArgumentParser) -> N
         action=Store_boolean,
         choices=("true", "false"),
         default=True,
-        help="standardize gene names in input data and custom priors (default: true)",
+        help="standardize gene names in user-provided data and custom priors (default: true)",
     )
+    if with_origin:
+        parser.add_argument(
+            "--input-origin",
+            choices=("user", "pipeline"),
+            default="user",
+            help=argparse.SUPPRESS,
+        )
 
 
 class HelpFormatter(argparse.HelpFormatter):

@@ -699,6 +699,7 @@ target_params_clustering = \
 	NEIGHBORS METRIC RESOLUTION MIN_DIST SPREAD EMBEDDING_N_ITER
 target_params_dea = MEMORY DEA_METHOD LOGFC CORRECTION ALPHA
 target_params_goea = GENEINFO_VERSION
+target_params_scoring = GENEINFO_VERSION
 target_params_annotation = LABEL
 target_params_velocity = DIM_MOMENT VELOCITY_ONLY_HVG SMM_MODE
 target_params_potency = BATCH_SIZE SMOOTH_BATCH_SIZE
@@ -805,7 +806,7 @@ sensitive_params_clustering = \
 	OMICS_HVG_BINS DIM_PCA DIM_EMBEDDING CENTERED_PCA PCA_ONLY_HVG \
 	NEIGHBORS METRIC RESOLUTION MIN_DIST SPREAD EMBEDDING_N_ITER SEED
 sensitive_params_dea = MEMORY DEA_METHOD LOGFC CORRECTION ALPHA
-sensitive_params_scoring = LABEL_COL
+sensitive_params_scoring = LABEL_COL ORGANISM GENEINFO_VERSION
 sensitive_params_goea = ORGANISM GENEINFO_VERSION
 sensitive_params_annotation = LABEL LABEL_COL REPRESENTATION
 sensitive_params_velocity = DIM_MOMENT VELOCITY_ONLY_HVG SMM_MODE REPRESENTATION LABEL_COL

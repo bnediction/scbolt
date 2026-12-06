@@ -133,7 +133,7 @@ dependencies:
       - beautifulsoup4==4.15.0
       - biodivine-aeon==1.4.2
       - bonesis==0.7.0
-      - bonesistools==1.7.0
+      - bonesistools==1.7.1
       - boolean-py==5.0
       - cffi==2.1.0
       - clingo==5.8.0
@@ -153,7 +153,7 @@ dependencies:
       - narwhals==2.24.0
       - natsort==8.4.0
       - numcodecs==0.16.5
-      - pillow==12.3.0
+      - pillow==13.0.0
       - ply==3.10
       - pycparser==3.0
       - pydot==4.0.1

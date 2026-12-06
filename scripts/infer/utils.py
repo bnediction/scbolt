@@ -307,7 +307,7 @@ def initialize_bonesis(
                 line.rstrip() for line in file if line.rstrip()
             }
         if identifiers is not None:
-            forbidden_nodes = set(identifiers(forbidden_nodes))
+            forbidden_nodes = set(identifiers(forbidden_nodes, input_type="auto"))
         grn = remove_forbidden_nodes(grn, forbidden_nodes)
     if args.prior_gene_scope_file is not None:
         grn = restrict_prior_network(
@@ -406,7 +406,7 @@ def get_cfg(df: DataFrame, axis: Axis = 0, identifiers: Any | None = None) -> di
         )
 
     if identifiers is not None:
-        identifiers(df, axis=0, copy=False)
+        identifiers(df, axis=0, copy=False, input_type="auto")
 
     return {config: genes.to_dict() for config, genes in df.items()}
 
@@ -506,6 +506,7 @@ def load_prior_network(
     return bt.logic.io.read_influence_graph(
         file=domain,
         identifiers=identifiers,
+        input_type="auto",
     )
 
 
@@ -538,7 +539,11 @@ def restrict_prior_network(
     if descriptor["mode"] == "all":
         return grn
 
-    genes = set(identifiers(genes)) if genes and identifiers is not None else set(genes)
+    genes = (
+        set(identifiers(genes, input_type="auto"))
+        if genes and identifiers is not None
+        else set(genes)
+    )
     prior_nodes = set(grn.nodes)
     if descriptor["mode"] == "include":
         kept_nodes = prior_nodes & genes

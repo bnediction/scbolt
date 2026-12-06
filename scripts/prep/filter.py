@@ -13,6 +13,11 @@ import pandas as pd
 import pypairs
 import rdata
 from scbolt import cli, console, omics
+from scbolt.genes import (
+    gene_name_standardization_enabled,
+    match_gene_names,
+    standardize_anndata_genes,
+)
 
 omics.set_default_plot_params(bt.omics.pl)
 
@@ -24,30 +29,32 @@ def marker_pairs_converter(
     ensembl_id_marker_pairs,
     identifiers,
     output_type: str = "symbol",
+    target_names=None,
 ):
     """Prepare marker pairs, optionally converting Ensembl identifiers."""
+    genes = list(
+        dict.fromkeys(
+            str(gene)
+            for pairs in ensembl_id_marker_pairs.values()
+            for pair in pairs.itertuples(index=False, name=None)
+            for gene in pair
+        )
+    )
+    if identifiers is None:
+        aliases = dict(zip(genes, genes))
+    elif target_names is not None:
+        aliases = match_gene_names(genes, target_names, identifiers)
+    else:
+        converted = identifiers.convert_sequence(
+            genes, input_type="auto", output_type=output_type
+        )
+        aliases = dict(zip(genes, converted))
     converted_marker_pairs = {}
     for cc, pairs in ensembl_id_marker_pairs.items():
         cycle_pairs = []
-        for _, (first, second) in pairs.iterrows():
-            first_alias = (
-                identifiers.conversion(
-                    first,
-                    input_type="ensembl_id",
-                    output_type=output_type,
-                )
-                if identifiers is not None
-                else first
-            )
-            second_alias = (
-                identifiers.conversion(
-                    second,
-                    input_type="ensembl_id",
-                    output_type=output_type,
-                )
-                if identifiers is not None
-                else second
-            )
+        for first, second in pairs.itertuples(index=False, name=None):
+            first_alias = aliases[str(first)]
+            second_alias = aliases[str(second)]
             cycle_pairs.append(
                 [
                     first_alias if first_alias is not None else first,
@@ -346,7 +353,7 @@ def main() -> None:
         help="NCBI gene_info source used for gene name standardization (default: bundled)",
     )
 
-    cli.add_gene_name_standardization_argument(parser)
+    cli.add_gene_name_standardization_argument(parser, with_origin=True)
     args = parser.parse_args()
 
     if any(v < 0 for v in args.mad_deviation):
@@ -369,17 +376,17 @@ def main() -> None:
         version=args.geneinfo_version,
     )
 
-    if args.standardize_gene_names:
+    standardize = gene_name_standardization_enabled(
+        args.standardize_gene_names, source=args.input_origin
+    )
+    if standardize:
         console.print_info("standardizing gene names")
-        adata.var["symbol"] = list(adata.var.index)
-        for input_type in ["name", "gene_id", "ensembl_id"]:
-            bt.omics.pp.convert_gene_identifiers(
-                adata,
-                axis="var",
-                input_type=input_type,
-                identifiers=identifiers,
-                copy=False,
-            )
+        standardize_anndata_genes(adata, identifiers)
+    adata.uns.setdefault("scbolt", {})["gene_names"] = {
+        "input_origin": args.input_origin,
+        "standardization_requested": args.standardize_gene_names,
+        "standardization_applied": standardize,
+    }
     bt.omics.pp.merge_duplicate_vars(
         adata,
         copy=False,
@@ -394,7 +401,7 @@ def main() -> None:
     console.print_task("detecting mitochondrial genes")
     bt.omics.pp.mitochondrial_genes(
         adata,
-        index_type="name",
+        index_type="auto",
         key="mt",
         axis="var",
         copy=False,
@@ -404,7 +411,7 @@ def main() -> None:
     console.print_task("detecting ribosomal genes")
     bt.omics.pp.ribosomal_genes(
         adata,
-        index_type="name",
+        index_type="auto",
         key="rps",
         axis="var",
         copy=False,
@@ -423,7 +430,7 @@ def main() -> None:
         marker_pairs = rdata.conversion.convert(parser)
         console.print_info("scoring cell cycle phases")
         marker_pairs = marker_pairs_converter(
-            marker_pairs, identifiers if args.standardize_gene_names else None
+            marker_pairs, identifiers, target_names=adata.var_names
         )
         adata.X = adata.layers[args.expression].copy()
         with warnings.catch_warnings():

@@ -18,6 +18,17 @@ script_name = Path(__file__).name
 GO_NAMESPACE_ORDER = {"BP": 0, "MF": 1, "CC": 2}
 
 
+def annotation_gene_ids(genes, identifiers, *, input_type="auto", output_type="gene_id"):
+    """Resolve enrichment identifiers without changing the source workbook."""
+
+    values = identifiers.convert_sequence(
+        list(map(str, genes)), input_type=input_type, output_type=output_type
+    )
+    if output_type == "gene_id":
+        return {int(gene) for gene in values if gene.isnumeric()}
+    return set(values)
+
+
 def read_gene2go(path: Path):
     if path.suffix != ".gz":
         return Gene2GoReader(path, taxids=[10090]).get_ns2assc()
@@ -110,9 +121,9 @@ def main() -> None:
         dest="gene_type",
         type=str,
         required=False,
-        default="name",
-        metavar="[name | gene_id | ensembl_id | <database>]",
-        help="gene identifier input format in infile (default: name)",
+        default="auto",
+        metavar="[auto | name | gene_id | ensembl_id | <database>]",
+        help="gene identifier input format in infile (default: auto)",
     )
 
     parser.add_argument(
@@ -166,34 +177,16 @@ def main() -> None:
         )
 
     for cluster, geneset in study_geneset.items():
-        geneset = (
-            identifiers(
-                geneset,
-                input_type=args.gene_type,
-                output_type=annotations_type,
-            )
-            if args.gene_type != annotations_type
-            else geneset
+        study_geneset[cluster] = annotation_gene_ids(
+            geneset, identifiers, input_type=args.gene_type, output_type=annotations_type
         )
-        geneset = {
-            int(gene_id) for gene_id in geneset if gene_id.isnumeric()
-        }
-        study_geneset[cluster] = geneset
 
-    background_geneset = (
-        identifiers(
-            background_geneset,
-            input_type=args.gene_type,
-            output_type=annotations_type,
-        )
-        if args.gene_type != annotations_type
-        else background_geneset
+    background_geneset = annotation_gene_ids(
+        background_geneset,
+        identifiers,
+        input_type=args.gene_type,
+        output_type=annotations_type,
     )
-    background_geneset = {
-        int(gene_id)
-        for gene_id in background_geneset
-        if gene_id.isnumeric()
-    }
 
     go_file = args.go
     if go_file is None:

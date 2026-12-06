@@ -41,7 +41,7 @@ def main() -> None:
             quiet=args.quiet,
         )
 
-    if args.standardize_gene_names and "symbol" in adata.var:
+    if "symbol" in adata.var:
         symbols = pd.Index(adata.var["symbol"].astype(str), name=None)
         if symbols.has_duplicates:
             console.print_info("merging duplicated gene symbols")

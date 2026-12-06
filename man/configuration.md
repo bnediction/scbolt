@@ -143,9 +143,12 @@ forbidden-nodes: []
 ```
 
 `standardize-gene-names` defaults to `true` throughout the pipeline. Set it to
-`false` to preserve names in input data, custom prior networks, and gene lists;
-the names then need to match exactly. Built-in DoRothEA and CollecTRI priors
-are always standardized using `geneinfo-version`.
+`false` to preserve names in user-provided data, custom prior networks, and
+gene lists; the names then need to match exactly. Built-in resources, including
+DoRothEA, CollecTRI and signatures, and data loaded through GEO or produced by
+STAR/Cell Ranger remain standardized using `geneinfo-version`.
+Internal annotations, including cell cycle and GO, adapt to the identifiers
+present without renaming preserved input data. Unknown identifiers remain unchanged.
 
 Filtering still sums counts for genes with identical names when standardization
 is disabled.
@@ -181,7 +184,7 @@ absolute paths and parent traversal with `..` are rejected.
 | `memory` | Memory budget; integers are interpreted as GB. | `50GB` |
 | `jobs` | Maximum number of parallel workflow jobs. | `16` |
 | `seed` | Shared random seed. | `10` |
-| `standardize-gene-names` | Standardize gene names across the pipeline; `false` preserves input names. | `true` |
+| `standardize-gene-names` | Standardize user-provided gene names; `false` preserves them. | `true` |
 | `openblas-core-type` | OpenBLAS profile; automatic by default if `HASWELL` is unsupported. | `HASWELL` |
 | `organism` | Organism for gene resources (`mouse`, `human`, `escherichia-coli`). | `null` |
 | `conditions` | Ordered conditions; inferred when omitted, or `[]` for an unnamed project. | Automatic |

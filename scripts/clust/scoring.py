@@ -7,6 +7,7 @@ import anndata as ad
 import bonesistools as bt
 import pandas as pd
 from scbolt import cli, console
+from scbolt.genes import get_gene_identifiers, match_gene_names
 
 CLUSTER_INFO_ROWS = ["cells", "proportion", "median_expression", "median_reads"]
 CORRECTION_METHODS = ("none", "benjamini-hochberg", "bonferroni")
@@ -219,6 +220,9 @@ def main() -> None:
         ),
     )
 
+    parser.add_argument("--organism", action=cli.Store_organism, default="mouse")
+    parser.add_argument("--geneinfo-version", default="bundled")
+    cli.add_gene_name_standardization_argument(parser)
     args = parser.parse_args()
 
     ora_correction = "benjamini-hochberg" if args.correction == "none" else args.correction
@@ -248,8 +252,18 @@ def main() -> None:
 
     console.print_debug("deleting signature genes absent from AnnData")
     background = adata.var_names
+    identifiers = get_gene_identifiers(
+        args.organism, args.geneinfo_version, source="builtin"
+    )
+    aliases = match_gene_names(
+        (gene for genes in signatures.values() for gene in genes),
+        background,
+        identifiers,
+    )
     for phenotype, genes in signatures.items():
-        signatures[phenotype] = {gene for gene in genes if gene in background}
+        signatures[phenotype] = {
+            aliases[str(gene)] for gene in genes if aliases[str(gene)] in background
+        }
     signatures = {
         phenotype: signature for phenotype, signature in signatures.items() if signature
     }

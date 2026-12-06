@@ -103,7 +103,7 @@ class PriorGeneNameTests(unittest.TestCase):
 
                 self.assertIs(graph, self.read_prior.return_value)
                 self.read_prior.assert_called_with(
-                    file="prior.csv", identifiers=converter
+                    file="prior.csv", identifiers=converter, input_type="auto"
                 )
                 self.ncbi_identifiers.assert_not_called()
                 self.omnipath.collectri.assert_not_called()

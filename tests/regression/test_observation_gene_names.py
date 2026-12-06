@@ -34,7 +34,7 @@ ALIASES = {
 }
 
 
-def identifiers(values, *, axis="columns"):
+def identifiers(values, *, axis="columns", input_type="auto"):
     if isinstance(values, pd.DataFrame):
         return values.rename(columns=ALIASES)
     return [ALIASES.get(value, value) for value in values]

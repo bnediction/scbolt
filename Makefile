@@ -304,7 +304,7 @@ $(velocyto_$(1)): $(cellranger_$(1)) $(genome_ref) $(repeat_msk)
 	$(call conda_run,scbolt-core) python $(scripts_dir)/utils/adata_conversion.py \
 		$$(@D)/counts.loom $(tmpdir)/$(1)/velocyto/counts.h5ad --from loom --to h5ad \
 		--remove-positions --sort \
-		$(gene_name_standardization_arg)
+		$(gene_name_standardization_arg) --input-origin pipeline
 	$(call finalize_velocyto_h5ad,$(tmpdir)/$(1)/velocyto/counts.h5ad,$$@)
 	$$(call write_scbolt_metadata,velocyto,$$(velocyto_$(1)))
 else ifeq ($(ALIGNMENT_TOOL),star)
@@ -354,7 +354,7 @@ $(velocyto_$(1)): $(qc_$(1)) $(genome_ref) $(repeat_msk)
 	$(call conda_run,scbolt-core) python $(scripts_dir)/utils/adata_conversion.py \
 		$$(@D)/counts.loom $(tmpdir)/$(1)/velocyto/counts.h5ad --from loom --to h5ad \
 		--remove-positions --sort \
-		$(gene_name_standardization_arg)
+		$(gene_name_standardization_arg) --input-origin pipeline
 	$(call finalize_velocyto_h5ad,$(tmpdir)/$(1)/velocyto/counts.h5ad,$$@)
 	$$(call write_scbolt_metadata,velocyto,$$(velocyto_$(1)))
 endif
@@ -373,6 +373,7 @@ $(filtering_outputs_$(1)) &: $(count_input_$(1)) $(if $(filter true,$(CC_CORRECT
 		--cell-dropout $(CELL_DROPOUT) --cell-expression $(CELL_EXPRESSION) --cell-reads $(CELL_READS) \
 		--mad-deviation $(MAD_DEVIATION) $(consistent_mad) --mt $(MT) \
 		--organism $(ORGANISM) \
+		--input-origin $(if $(filter true,$(count_files_mode)),user,pipeline) \
 		$(geneinfo_version_arg)
 	$$(call write_scbolt_metadata,filtering,$$(filtering_outputs_$(1)))
 
@@ -543,11 +544,12 @@ $(dea_$(1))&: $(clustering_$(1))
 		--max-memory "$(memory_normalized)"
 	$$(call write_scbolt_metadata,dea,$$(dea_$(1)))
 
-$(scoring_$(1))&: $(clustering_$(1)) $(lastword $(signatures)) $(lastword $(dea_$(1)))
+$(scoring_$(1))&: $(clustering_$(1)) $(lastword $(signatures)) $(lastword $(dea_$(1))) $(if $(geneinfo_dependency),| $(geneinfo_dependency))
 	$(call print_rule,scoring,$(1))
 	mkdir -p $$(@D)
 	$(call conda_run,scbolt-core) python $(scripts_dir)/clust/scoring.py \
-		$$^ $(firstword $(scoring_$(1))) --cluster cluster --ignore-sheets background --correction none
+		$$^ $(firstword $(scoring_$(1))) --cluster cluster --ignore-sheets background --correction none \
+		--organism $(ORGANISM) $(geneinfo_version_arg)
 	$$(call write_scbolt_metadata,scoring,$$(scoring_$(1)))
 
 $(goea_basic_$(1)): $(lastword $(dea_$(1))) $(go_basic) $(gene2go_done) $(if $(geneinfo_dependency),| $(geneinfo_dependency))

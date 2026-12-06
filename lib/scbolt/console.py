@@ -176,13 +176,10 @@ def _print_message(
         and logfile is not None
     ):
         try:
-            with (
-                _console_write_lock,
-                open_terminal_stream() as terminal,
-                Path(logfile).open("a", encoding="utf-8") as log_stream,
-            ):
-                _write_message(line, level, terminal, flush)
-                _write_message(line, level, log_stream, flush)
+            with _console_write_lock, open_terminal_stream() as terminal:
+                with Path(logfile).open("a", encoding="utf-8") as log_stream:
+                    _write_message(line, level, terminal, flush)
+                    _write_message(line, level, log_stream, flush)
             return
         except OSError:
             # Falling back to stdout preserves both terminal and tee logging
