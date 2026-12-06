@@ -299,6 +299,7 @@ def initialize_bonesis(
         args.hcop_version,
         args.dorothea_api,
         args.dorothea_compatibility,
+        geneinfo_version=args.geneinfo_version,
     )
     if forbidden_nodes_file is not None:
         with open(forbidden_nodes_file) as file:
@@ -453,7 +454,14 @@ def load_prior_network(
     hcop_version: str = "bundled",
     dorothea_api: str = "modern",
     dorothea_compatibility: bool = True,
+    *,
+    geneinfo_version: str | Path = "bundled",
 ):
+    """Standardize built-in priors; preserve the caller's policy for custom files."""
+
+    if domain in {"collectri", "dorothea"} and identifiers is None:
+        identifiers = get_gene_identifiers(organism, geneinfo_version)
+
     if domain == "collectri":
         console.print_info(
             f"loading CollecTRI prior network "

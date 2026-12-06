@@ -19,7 +19,7 @@ def add_gene_name_standardization_argument(parser: argparse.ArgumentParser) -> N
         action=Store_boolean,
         choices=("true", "false"),
         default=True,
-        help="standardize gene names using NCBI resources (default: true)",
+        help="standardize gene names in input data and custom priors (default: true)",
     )
 
 

@@ -345,6 +345,7 @@ The model specification file (format: yml) recognizes four sections:
         args.hcop_version,
         args.dorothea_api,
         args.dorothea_compatibility,
+        geneinfo_version=args.geneinfo_version,
     )
     grn = remove_forbidden_nodes(grn, forbidden_nodes)
     if args.prior_gene_scope_file is not None:

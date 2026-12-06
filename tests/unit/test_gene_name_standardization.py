@@ -119,6 +119,10 @@ class GeneNameStandardizationTests(unittest.TestCase):
         self.assertIn("standardize-gene-names", result.stdout)
         self.assertIn("true (true | false)", result.stdout)
         self.assertIn("match exactly", result.stdout)
+        self.assertIn(
+            "Built-in DoRothEA and CollecTRI priors are always standardized.",
+            result.stdout,
+        )
 
     def test_completion_offers_boolean_values(self) -> None:
         result = subprocess.run(

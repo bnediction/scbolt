@@ -184,6 +184,7 @@ jobs:
       - run: python -m pip install pandas pyyaml
       - run: python tests/regression/test_annotation_composition.py
       - run: python tests/regression/test_observation_gene_names.py
+      - run: python tests/regression/test_prior_gene_names.py
       - run: bash tests/regression/test_clean_sidecars.sh
       - run: bash tests/regression/test_gene_selection_partial_outputs.sh
       - run: bash tests/regression/test_inference_timeout.sh

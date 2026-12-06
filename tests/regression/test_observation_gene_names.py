@@ -227,7 +227,7 @@ class ObservationGeneNameTests(unittest.TestCase):
 
     def test_spec_preserves_data_and_node_contracts_when_disabled(self) -> None:
         observations = pd.DataFrame({"C15": [1], "Plac8": [0]}, index=["HSC"])
-        module, _, argv, outputs = self._spec(observations)
+        module, helpers, argv, outputs = self._spec(observations)
         specification = self.directory / "spec.yml"
         specification.write_text(
             "constraints: []\nimportant-nodes: [C15]\n"
@@ -236,7 +236,11 @@ class ObservationGeneNameTests(unittest.TestCase):
         )
         stdout = io.StringIO()
         with (
-            mock.patch.object(sys, "argv", [*argv, "--standardize-gene-names", "false"]),
+            mock.patch.object(
+                sys,
+                "argv",
+                [*argv, "--standardize-gene-names=false", "--geneinfo-version=latest"],
+            ),
             contextlib.redirect_stdout(stdout),
         ):
             module.main()
@@ -247,6 +251,10 @@ class ObservationGeneNameTests(unittest.TestCase):
         self.assertEqual(outputs["mandatory-nodes"].read_text(), "Nuc-1\n")
         self.assertEqual(outputs["forbidden-nodes"].read_text(), "Cbf1\n")
         self.assertNotIn(" - WARNING - ", stdout.getvalue())
+        self.assertEqual(
+            helpers.load_prior_network.call_args.kwargs["geneinfo_version"],
+            "latest",
+        )
 
     def test_spec_duplicate_conflicts_do_not_suggest_disabling_an_inactive_policy(self):
         observations = pd.DataFrame([[0, 1]], columns=["Plac8", "Plac8"], index=["HSC"])

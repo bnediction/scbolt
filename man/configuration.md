@@ -144,7 +144,8 @@ forbidden-nodes: []
 
 `standardize-gene-names` defaults to `true` throughout the pipeline. Set it to
 `false` to preserve names in input data, custom prior networks, and gene lists;
-the names then need to match exactly. Built-in priors keep their resource names.
+the names then need to match exactly. Built-in DoRothEA and CollecTRI priors
+are always standardized using `geneinfo-version`.
 
 Filtering still sums counts for genes with identical names when standardization
 is disabled.
