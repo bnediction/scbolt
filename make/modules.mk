@@ -397,7 +397,7 @@ default_bin = $(if $(filter scboolseq,$(BIN_METHOD)),$(bin_mstates),\
 bin = $(if $(BINARIZATION_FILE),$(BINARIZATION_FILE),$(default_bin))
 
 known_prior_knowledge = collectri dorothea
-prior_gene_scopes = all input detected filtered
+prior_gene_scopes = all input detected filtered hvg
 dorothea_apis = modern legacy
 dorothea_levels = A B C D
 
@@ -432,6 +432,7 @@ prior_knowledge_args = \
 	$(dorothea_compatibility_arg) \
 	$(dorothea_levels_arg)
 prior_knowledge_params = PRIOR_KNOWLEDGE PRIOR_GENE_SCOPE STANDARDIZE_GENE_NAMES \
+	$(if $(filter hvg,$(PRIOR_GENE_SCOPE)),BIN_HVG_METHOD BIN_HVG_TOP BIN_HVG_SPAN BIN_HVG_BINS BIN_INCLUDE_NODES) \
 	GENEINFO_VERSION \
 	$(if $(filter collectri dorothea,$(PRIOR_KNOWLEDGE)),OMNIPATH_VERSION HCOP_VERSION) \
 	$(if $(filter dorothea,$(PRIOR_KNOWLEDGE)),\
@@ -469,14 +470,21 @@ prior_gene_scope_available_detected = $(if \
 prior_gene_scope_available_filtered = $(if \
 	$(strip $(call prior_gene_scope_filtering_available,filtered_out) \
 		$(prior_gene_scope_h5ads_available)),true)
+prior_gene_scope_hvg_source = $(strip $(if $(prior_gene_scope_h5ad_route),\
+	$(lastword $(bin_input_h5ads)),$(lastword $(wildcard $(bin_input_h5ads)))))
+prior_gene_scope_available_hvg = $(if $(strip $(prior_gene_scope_hvg_source)),true)
 prior_gene_scope_available = $(prior_gene_scope_available_$(PRIOR_GENE_SCOPE))
-prior_gene_scope_effective = $(if $(prior_gene_scope_available),$(PRIOR_GENE_SCOPE),all)
-prior_gene_scope_status = $(if $(prior_gene_scope_available),applied,ignored)
+prior_gene_scope_effective = $(strip $(if $(prior_gene_scope_available),$(PRIOR_GENE_SCOPE),\
+	$(if $(filter input hvg,$(PRIOR_GENE_SCOPE)),input,all)))
+prior_gene_scope_status = $(strip $(if $(prior_gene_scope_available),applied,\
+	$(if $(filter input hvg,$(PRIOR_GENE_SCOPE)),\
+		$(if $(prior_gene_scope_available_input),fallback,unavailable),ignored)))
 prior_gene_scope_reason_input = no binarization table or late H5AD inputs are available
+prior_gene_scope_reason_hvg = no AnnData input is available for binarization HVG selection
 prior_gene_scope_reason_detected = no filtering gene lists or count-bearing H5AD inputs are available
 prior_gene_scope_reason_filtered = no filtering gene lists or late H5AD inputs are available
 prior_gene_scope_reason = $(strip $(if \
-	$(filter ignored,$(prior_gene_scope_status)),\
+	$(filter ignored fallback unavailable,$(prior_gene_scope_status)),\
 	$(prior_gene_scope_reason_$(PRIOR_GENE_SCOPE))))
 prior_gene_scope_existing_inputs = $(if $(prior_gene_scope_no_input_route),\
 	$(wildcard \
@@ -489,6 +497,7 @@ prior_gene_scope_route_inputs_detected = $(if \
 prior_gene_scope_route_inputs_filtered = $(if \
 	$(prior_gene_scope_filtering_route),$(prior_gene_scope_filtered_out),\
 	$(if $(prior_gene_scope_h5ad_route),$(prior_gene_scope_h5ads)))
+prior_gene_scope_route_inputs_hvg = $(prior_gene_scope_hvg_source)
 prior_gene_scope_inputs = $(call uniq,$(strip \
 	$(prior_gene_scope_route_inputs_$(PRIOR_GENE_SCOPE)) \
 	$(prior_gene_scope_existing_inputs)))
@@ -496,8 +505,15 @@ prior_gene_scope_source_args = \
 	--binarization-file "$(prior_gene_scope_binarization)" \
 	$(foreach path,$(prior_gene_scope_undetected),--undetected-file "$(path)") \
 	$(foreach path,$(prior_gene_scope_filtered_out),--filtered-out-file "$(path)") \
-	$(foreach path,$(prior_gene_scope_h5ads),--h5ad-file "$(path)")
-prior_gene_scope_enabled = $(filter input detected filtered,$(PRIOR_GENE_SCOPE))
+	$(foreach path,$(prior_gene_scope_h5ads),--h5ad-file "$(path)") \
+	$(if $(filter hvg,$(PRIOR_GENE_SCOPE)),\
+		--hvg-file "$(bin_hvg)" \
+		$(if $(prior_gene_scope_hvg_source),--hvg-h5ad-file "$(strip $(prior_gene_scope_hvg_source))") \
+		--hvg-method $(BIN_HVG_METHOD) \
+		$(if $(BIN_HVG_TOP),--hvg-top $(BIN_HVG_TOP)) \
+		--hvg-span $(BIN_HVG_SPAN) --hvg-bins $(BIN_HVG_BINS) \
+		$(foreach node,$(BIN_INCLUDE_NODES),--include-feature "$(node)") $(batch))
+prior_gene_scope_enabled = $(filter input detected filtered hvg,$(PRIOR_GENE_SCOPE))
 prior_gene_scope_dependency = $(if $(prior_gene_scope_enabled),$(prior_gene_scope_files))
 prior_gene_scope_arg = $(if $(prior_gene_scope_enabled),\
 	--prior-gene-scope-file "$(prior_gene_scope_metadata)")
@@ -915,7 +931,7 @@ runtime_envs_bin-cells = scbolt-scboolseq scbolt-core
 runtime_envs_bin-macrostates = scbolt-core
 runtime_envs_bin-dea = scbolt-core
 runtime_envs_bin-consensus = scbolt-core
-runtime_envs_spec = scbolt-bonesis
+runtime_envs_spec = scbolt-bonesis $(if $(prior_gene_scope_enabled),scbolt-core)
 runtime_envs_max-nodes-soft = scbolt-bonesis
 runtime_envs_max-consts = scbolt-bonesis
 runtime_envs_max-nodes-relaxed = scbolt-bonesis

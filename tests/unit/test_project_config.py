@@ -252,7 +252,7 @@ class ProjectConfigurationTests(unittest.TestCase):
         )
 
     def test_prior_gene_scope_accepts_supported_values(self) -> None:
-        for scope in ("all", "input", "detected", "filtered"):
+        for scope in ("all", "input", "detected", "filtered", "hvg"):
             with self.subTest(scope=scope):
                 settings = exported(f"prior-gene-scope: {scope}\n")
                 self.assertEqual(settings["PRIOR_GENE_SCOPE"], scope)
@@ -263,7 +263,7 @@ class ProjectConfigurationTests(unittest.TestCase):
         self.assertIn(
             "unsupported value 'expressed' for configuration parameter "
             "'prior-gene-scope' (supported values: all, input, detected, "
-            "filtered)",
+            "filtered, hvg)",
             result.stderr,
         )
 

@@ -51,10 +51,8 @@ for arg in "$@"; do
     fi
     case "${arg}" in
         __prior-gene-scope-preflight)
-            if [ -n "${SCBOLT_TEST_PRIOR_SCOPE_PREFLIGHT:-}" ]; then
-                printf '%s\n' "${SCBOLT_TEST_PRIOR_SCOPE_PREFLIGHT}"
-            fi
-            exit 0
+            printf 'Unexpected premature prior gene scope preflight\n' > "${SCBOLT_TEST_RECORD}.preflight"
+            exit 1
             ;;
         __intermediate-gene-selection-status)
             if [ -n "${SCBOLT_TEST_INTERMEDIATE_STATUS:-}" ]; then
@@ -180,12 +178,13 @@ done
 run_scbolt_from_path "${project}" help
 expect_make_args -f "${makefile}" help SCBOLT_CLI=true
 
-SCBOLT_TEST_PRIOR_SCOPE_PREFLIGHT=$'requested\tfiltered\nvalid\ttrue\neffective\tall\nstatus\tignored\nreason\tno filtering gene lists or late H5AD inputs are available' \
-    run_scbolt "${project}" bn-submin \
+run_scbolt "${project}" bn-submin \
     > "${tmpdir}/prior-scope-warning.out"
-grep -Fxq \
-    '⚠ prior-gene-scope=filtered ignored: no filtering gene lists or late H5AD inputs are available. Effective prior gene scope: all.' \
-    "${tmpdir}/prior-scope-warning.out"
+test ! -e "${record}.preflight"
+if grep -q 'prior-gene-scope=.*ignored' "${tmpdir}/prior-scope-warning.out"; then
+    printf 'Prior gene scope is resolved by spec, not before YAML loading\n' >&2
+    exit 1
+fi
 
 run_scbolt "${project}" config help
 expect_make_args -f "${makefile}" config HELP=true SCBOLT_CLI=true PARAMS=params.mk
@@ -506,6 +505,7 @@ printf '%s\n' \
     '--prior-gene-scope=input' \
     '--prior-gene-scope=detected' \
     '--prior-gene-scope=filtered' \
+    '--prior-gene-scope=hvg' \
     > "${tmpdir}/prior-gene-scope-completion.expected"
 diff -u "${tmpdir}/prior-gene-scope-completion.expected" \
     "${tmpdir}/prior-gene-scope-completion.out"

@@ -263,6 +263,10 @@ Resource-version parameters such as `geneinfo-version`, `omnipath-version`,
 `hcop-version`, `dorothea-api`, `dorothea-compatibility`, and
 `dorothea-levels` also affect a built-in regulatory domain.
 
+`prior-gene-scope: hvg` uses the binarization HVGs (`bin-hvg-*`), including
+available `bin-include-nodes`. If HVGs cannot be computed, it falls back to
+`input` with a warning. `input` never falls back to the unrestricted prior.
+
 ### Staged Constraint Enforcement
 
 | Parameter | Meaning |

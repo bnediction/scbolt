@@ -321,7 +321,7 @@ Runs are always recorded in the project log directory.
 | Parameter | Use | Default |
 | --- | --- | --- |
 | `prior-knowledge` | Prior regulatory resource (`collectri`, `dorothea`, or a file). | `collectri` |
-| `prior-gene-scope` | Transcriptomic restriction of prior genes (`all`, `input`, `detected`, `filtered`). | `input` |
+| `prior-gene-scope` | Prior gene restriction (`all`, `input`, `detected`, `filtered`, `hvg`). | `input` |
 | `geneinfo-version` | NCBI gene_info source (`bundled`, `latest`, or a file). | `bundled` |
 | `omnipath-version` | OmniPath resource version (`latest` or a date). | `latest` |
 | `hcop-version` | HCOP orthology source (`bundled`, `latest`, or a file). | `bundled` |
@@ -364,7 +364,8 @@ The stage placeholder is one of `soft`, `consts`, `relaxed`, `seed`, or
 - `input` keeps genes represented in the binarization table, including
   entirely undefined columns, or in the latest available AnnData inputs;
 - `detected` removes genes undetected in every condition;
-- `filtered` removes genes that fail gene filtering in every condition.
+- `filtered` removes genes that fail gene filtering in every condition;
+- `hvg` keeps binarization HVGs (`bin-hvg-*`) and available `bin-include-nodes`.
 
 When several late H5AD inputs are used directly, their positive gene sets are
 combined by union. Conversely, the per-condition negative lists used by
@@ -373,6 +374,9 @@ only when no condition supports it. The final multi-condition binarization
 table uses the shared feature space; consequently, `input` can be more
 restrictive than `filtered`, which may retain a gene supported in only one
 condition. `input` also remains available when `binarization-file` is the
-workflow entry point. If the requested evidence is unavailable, scBOLT emits a
-warning and uses `all`; a mandatory node excluded by an applied scope is an
-error.
+workflow entry point.
+
+If HVGs cannot be computed, `hvg` falls back to `input` with a warning.
+`input` never falls back to `all`: missing inputs are an error.
+Unavailable `detected` or `filtered` evidence triggers a warning and uses `all`.
+A mandatory node excluded by an applied scope is an error.

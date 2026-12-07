@@ -7,6 +7,7 @@ from ._composition import (
     composition_rows,
     compute_condition_composition,
 )
+from ._hvg import highly_variable_features
 from ._plotting import (
     axis_label,
     crop_pdf,
@@ -27,6 +28,7 @@ __all__ = [
     "crop_pdf",
     "drop_expression_matrices",
     "embedding_legend",
+    "highly_variable_features",
     "include_available_features",
     "plain_text_label",
     "plot_categorical_embedding",

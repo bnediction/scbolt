@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
-PRIOR_GENE_SCOPES = ("all", "input", "detected", "filtered")
+PRIOR_GENE_SCOPES = ("all", "input", "detected", "filtered", "hvg")
 
 
 class PriorGeneSourceUnavailable(RuntimeError):
@@ -64,6 +64,9 @@ def resolve_prior_gene_scope(
     undetected_files: Iterable[str | Path] = (),
     filtered_out_files: Iterable[str | Path] = (),
     h5ad_files: Iterable[str | Path] = (),
+    hvg_file: str | Path | None = None,
+    hvg_source: str | Path | None = None,
+    hvg_gene_reader: Callable[[Path], set[str]] | None = None,
     binarization_gene_reader: Callable[[Path], set[str]],
     input_gene_reader: Callable[[Path], set[str]],
     detected_gene_reader: Callable[[Path], set[str]],
@@ -73,8 +76,7 @@ def resolve_prior_gene_scope(
     if requested not in PRIOR_GENE_SCOPES:
         choices = ", ".join(PRIOR_GENE_SCOPES)
         raise ValueError(
-            f"unsupported prior gene scope {requested!r} "
-            f"(supported values: {choices})"
+            f"unsupported prior gene scope {requested!r} (supported values: {choices})"
         )
 
     genes_path = Path(genes_file)
@@ -84,6 +86,8 @@ def resolve_prior_gene_scope(
     undetected_paths = tuple(Path(path) for path in undetected_files)
     filtered_out_paths = tuple(Path(path) for path in filtered_out_files)
     h5ad_paths = tuple(Path(path) for path in h5ad_files)
+    hvg_path = Path(hvg_file) if hvg_file is not None else None
+    hvg_source_path = Path(hvg_source) if hvg_source is not None else None
 
     if requested == "all":
         return {
@@ -103,7 +107,47 @@ def resolve_prior_gene_scope(
     sources: Sequence[Path]
     source_type: str
 
-    if requested == "input":
+    if requested == "hvg":
+        reason = "no AnnData input is available for binarization HVG selection"
+        try:
+            if hvg_path is not None and hvg_path.is_file():
+                genes = read_gene_list(hvg_path)
+                sources = (hvg_path,)
+            elif (
+                hvg_source_path is not None
+                and hvg_source_path.is_file()
+                and hvg_gene_reader is not None
+            ):
+                genes = hvg_gene_reader(hvg_source_path)
+                sources = (hvg_source_path,)
+            else:
+                raise PriorGeneSourceUnavailable(reason)
+            if not genes:
+                raise PriorGeneSourceUnavailable(
+                    "binarization HVG selection retained no genes"
+                )
+        except PriorGeneSourceUnavailable as error:
+            reason = str(error)
+            try:
+                descriptor = resolve_prior_gene_scope(
+                    "input",
+                    genes_file=genes_path,
+                    binarization_file=binarization_path,
+                    h5ad_files=h5ad_paths,
+                    binarization_gene_reader=binarization_gene_reader,
+                    input_gene_reader=input_gene_reader,
+                    detected_gene_reader=detected_gene_reader,
+                )
+            except PriorGeneSourceUnavailable as fallback_error:
+                raise PriorGeneSourceUnavailable(
+                    f"prior-gene-scope=hvg unavailable ({reason}); "
+                    "input fallback requires a binarization table or late AnnData input"
+                ) from fallback_error
+            descriptor.update(requested="hvg", status="fallback", reason=reason)
+            return descriptor
+        mode = "include"
+        source_type = "binarization-hvg-selection"
+    elif requested == "input":
         if binarization_path is not None and binarization_path.is_file():
             genes = binarization_gene_reader(binarization_path)
             mode = "include"
@@ -115,9 +159,9 @@ def resolve_prior_gene_scope(
             sources = h5ad_paths
             source_type = "h5ad-var-names"
         else:
-            return _fallback_descriptor(
-                requested,
-                "no binarization table or late H5AD inputs are available",
+            raise PriorGeneSourceUnavailable(
+                "prior-gene-scope=input requires a binarization table "
+                "or late AnnData input; refusing to use all prior genes"
             )
     elif requested == "detected":
         if _complete_sources(undetected_paths):
@@ -238,7 +282,7 @@ def load_prior_gene_scope(path: str | Path) -> dict[str, Any]:
             "invalid prior gene scope descriptor: unsupported effective scope "
             f"{descriptor['effective']!r}"
         )
-    if descriptor["status"] not in {"applied", "ignored"}:
+    if descriptor["status"] not in {"applied", "ignored", "fallback"}:
         raise ValueError(
             "invalid prior gene scope descriptor: unsupported status "
             f"{descriptor['status']!r}"
@@ -247,6 +291,13 @@ def load_prior_gene_scope(path: str | Path) -> dict[str, Any]:
         raise ValueError(
             "invalid prior gene scope descriptor: unsupported mode "
             f"{descriptor['mode']!r}"
+        )
+    if descriptor["requested"] in {"input", "hvg"} and (
+        descriptor["effective"] == "all" or descriptor["mode"] == "all"
+    ):
+        raise ValueError(
+            "invalid prior gene scope descriptor: input and hvg cannot use "
+            "the unrestricted prior; rebuild spec to refresh the cached scope"
         )
     return descriptor
 
@@ -262,16 +313,11 @@ def load_prior_gene_set(
     if descriptor["mode"] == "all":
         return descriptor, set()
     if not genes_file:
-        raise ValueError(
-            "invalid prior gene scope descriptor: missing genes file"
-        )
+        raise ValueError("invalid prior gene scope descriptor: missing genes file")
 
     genes_path = Path(genes_file)
     if not genes_path.is_absolute():
         genes_path = descriptor_path.parent / genes_path
     if not genes_path.is_file():
-        raise FileNotFoundError(
-            f"prior gene scope list not found: {genes_path}"
-        )
+        raise FileNotFoundError(f"prior gene scope list not found: {genes_path}")
     return descriptor, read_gene_list(genes_path)
-

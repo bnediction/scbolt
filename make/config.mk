@@ -783,6 +783,7 @@ require_binarization_parameters = $(call require_choice,BIN_METHOD,scboolseq dea
 define require_prior_parameters
 $(call require_prior_knowledge,$(1)); \
 $(call require_choice,PRIOR_GENE_SCOPE,$(prior_gene_scopes),$(1)); \
+$(if $(filter hvg,$(PRIOR_GENE_SCOPE)),$(call require_bin_hvg_parameters,$(1));) \
 $(call require_hcop_version,$(1)); \
 $(call require_dorothea_api,$(1)); \
 $(call require_dorothea_compatibility,$(1)); \

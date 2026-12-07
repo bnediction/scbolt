@@ -501,7 +501,7 @@ _scbolt_option_values() {
             printf '%s\n' "dorothea collectri"
             ;;
         --prior-gene-scope=)
-            printf '%s\n' "all input detected filtered"
+            printf '%s\n' "all input detected filtered hvg"
             ;;
         --scbolt-container-engine=)
             printf '%s\n' "docker podman"

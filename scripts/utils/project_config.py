@@ -209,7 +209,7 @@ def _parameters() -> dict[str, Parameter]:
     add(
         "prior-gene-scope",
         "PRIOR_GENE_SCOPE",
-        choices=("all", "input", "detected", "filtered"),
+        choices=("all", "input", "detected", "filtered", "hvg"),
     )
     add("geneinfo-version", "GENEINFO_VERSION")
     add("omnipath-version", "OMNIPATH_VERSION")

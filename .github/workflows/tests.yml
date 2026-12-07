@@ -20,6 +20,7 @@ jobs:
       - run: python3 tests/unit/test_witness_propagation.py
       - run: python3 tests/unit/test_strong_constants_scope.py
       - run: python3 tests/unit/test_prior_gene_scope.py
+      - run: python3 tests/unit/test_prior_gene_hvg.py
       - run: python3 tests/unit/test_prior_gene_scope_routing.py
       - run: python3 tests/unit/test_expression_layers.py
       - run: python3 tests/unit/test_plotting.py

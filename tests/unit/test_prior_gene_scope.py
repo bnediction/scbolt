@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
 import unittest
@@ -11,6 +12,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "lib"))
 
 from scbolt.inference._prior import (  # noqa: E402
+    PriorGeneSourceUnavailable,
     load_prior_gene_set,
     resolve_prior_gene_scope,
     write_prior_gene_scope,
@@ -112,6 +114,96 @@ class PriorGeneScopeTests(unittest.TestCase):
         self.assertEqual(descriptor["status"], "ignored")
         self.assertIn("no filtering gene lists", descriptor["reason"])
 
+    def test_all_needs_no_sources(self) -> None:
+        descriptor = self._resolve("all")
+        self.assertEqual(descriptor["effective"], "all")
+        self.assertEqual(descriptor["status"], "applied")
+
+    def test_input_never_falls_back_to_all(self) -> None:
+        with self.assertRaisesRegex(PriorGeneSourceUnavailable, "refusing to use all"):
+            self._resolve("input")
+
+    def test_hvg_reuses_binarization_selection(self) -> None:
+        selection = write_genes(self.directory / "hvg.txt", "A", "B")
+        descriptor = self._resolve("hvg", hvg_file=selection)
+        self.assertEqual(descriptor["effective"], "hvg")
+        self.assertEqual(descriptor["mode"], "include")
+        self.assertEqual(descriptor["genes"], {"A", "B"})
+        self.assertEqual(descriptor["source_type"], "binarization-hvg-selection")
+
+    def test_hvg_computes_selection_when_not_cached(self) -> None:
+        source = touch(self.directory / "late.h5ad")
+        reads = []
+        descriptor = self._resolve(
+            "hvg",
+            hvg_file=self.directory / "missing.txt",
+            hvg_source=source,
+            hvg_gene_reader=lambda path: reads.append(path) or {"B"},
+        )
+        self.assertEqual(descriptor["genes"], {"B"})
+        self.assertEqual(reads, [source])
+
+    def test_hvg_falls_back_to_input_not_all(self) -> None:
+        descriptor = self._resolve(
+            "hvg",
+            binarization_file=touch(self.directory / "bin.csv"),
+            binarization_gene_reader=lambda _: {"A", "B"},
+        )
+        self.assertEqual(descriptor["requested"], "hvg")
+        self.assertEqual(descriptor["effective"], "input")
+        self.assertEqual(descriptor["status"], "fallback")
+        self.assertEqual(descriptor["genes"], {"A", "B"})
+        metadata = self.directory / "scope.json"
+        write_prior_gene_scope(
+            descriptor,
+            metadata_file=metadata,
+            genes_file=self.genes_file,
+        )
+        loaded, genes = load_prior_gene_set(metadata)
+        self.assertEqual(loaded["status"], "fallback")
+        self.assertEqual(genes, {"A", "B"})
+
+    def test_hvg_estimation_unavailable_falls_back_to_h5ad_names(self) -> None:
+        source = touch(self.directory / "late.h5ad")
+
+        def unavailable(_):
+            raise PriorGeneSourceUnavailable("no counts layer")
+
+        descriptor = self._resolve(
+            "hvg",
+            h5ad_files=[source],
+            hvg_source=source,
+            hvg_gene_reader=unavailable,
+        )
+        self.assertEqual(descriptor["effective"], "input")
+        self.assertEqual(descriptor["genes"], {"late"})
+        self.assertEqual(descriptor["reason"], "no counts layer")
+
+    def test_hvg_does_not_hide_configuration_errors(self) -> None:
+        def invalid(_):
+            raise ValueError("invalid bin-hvg-top")
+
+        with self.assertRaisesRegex(ValueError, "invalid bin-hvg-top"):
+            self._resolve(
+                "hvg",
+                hvg_source=touch(self.directory / "late.h5ad"),
+                hvg_gene_reader=invalid,
+            )
+
+    def test_hvg_without_input_is_an_error(self) -> None:
+        with self.assertRaisesRegex(
+            PriorGeneSourceUnavailable, "input fallback requires"
+        ):
+            self._resolve("hvg")
+
+    def test_old_input_fallback_cache_is_rejected(self) -> None:
+        metadata = self.directory / "scope.json"
+        descriptor = self._resolve("all")
+        descriptor.update(requested="input", status="ignored")
+        metadata.write_text(json.dumps(descriptor), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "rebuild spec"):
+            load_prior_gene_set(metadata)
+
     def test_descriptor_and_gene_set_round_trip(self) -> None:
         descriptor = self._resolve(
             "input",
@@ -138,9 +230,7 @@ class PriorGeneScopeTests(unittest.TestCase):
             binarization_gene_reader=kwargs.pop(
                 "binarization_gene_reader", lambda _: {"bin"}
             ),
-            input_gene_reader=kwargs.pop(
-                "input_gene_reader", lambda path: {path.stem}
-            ),
+            input_gene_reader=kwargs.pop("input_gene_reader", lambda path: {path.stem}),
             detected_gene_reader=kwargs.pop(
                 "detected_gene_reader", lambda path: {path.stem}
             ),

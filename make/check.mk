@@ -810,8 +810,16 @@ else ifeq ($(HELP),false)
 		$(call check_choice_diagnostic,\
 			$(PRIOR_GENE_SCOPE),$(prior_gene_scopes),PRIOR_GENE_SCOPE,method); \
 		if [ -n "$(filter $(PRIOR_GENE_SCOPE),$(prior_gene_scopes))" ] \
-				&& [ "$(prior_gene_scope_status)" = "ignored" ]; then \
-			check_warning "method parameter ignored: $(call parameter_name,PRIOR_GENE_SCOPE)=$(PRIOR_GENE_SCOPE) ($(prior_gene_scope_reason)); effective scope: all"; \
+				&& { [ "$(prior_gene_scope_status)" = "ignored" ] || [ "$(prior_gene_scope_status)" = "fallback" ]; }; then \
+			check_warning "method parameter fallback: $(call parameter_name,PRIOR_GENE_SCOPE)=$(PRIOR_GENE_SCOPE) ($(prior_gene_scope_reason)); effective scope: $(prior_gene_scope_effective)"; \
+		elif [ "$(prior_gene_scope_status)" = "unavailable" ]; then \
+			$(call report_check_error,prior-gene-scope=$(PRIOR_GENE_SCOPE) requires a binarization table or late AnnData input); \
+		fi; \
+		if [ "$(PRIOR_GENE_SCOPE)" = "hvg" ]; then \
+			$(call check_hvg_method_diagnostic,$(BIN_HVG_METHOD),$(BIN_HVG_TOP),\
+				BIN_HVG_METHOD,BIN_HVG_TOP,method); \
+			$(call check_float_diagnostic,$(BIN_HVG_SPAN),BIN_HVG_SPAN,method); \
+			$(call check_positive_integer_diagnostic,$(BIN_HVG_BINS),BIN_HVG_BINS,method); \
 		fi; \
 	fi; \
 	if grep -q 'DOROTHEA_API' "$${dry_run}" && [ "$(PRIOR_KNOWLEDGE)" = "dorothea" ]; then \

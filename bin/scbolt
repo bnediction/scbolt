@@ -1896,56 +1896,6 @@ run_make_with_params() {
     exit "$?"
 }
 
-print_prior_gene_scope_preflight_warning() {
-    local params="$1"
-    local module="$2"
-    local output
-    local key
-    local value
-    local requested=""
-    local valid=""
-    local effective=""
-    local status=""
-    local reason=""
-    local make_assignments=()
-    shift 2
-
-    case "${module}" in
-        spec|max-nodes-soft|max-consts|max-nodes-relaxed|max-nodes-seed|max-nodes-lock|bn-min|bn-submin|bn-diverse)
-            ;;
-        *)
-            return 0
-            ;;
-    esac
-
-    if [ -z "${params}" ] || [ ! -f "${params}" ]; then
-        return 0
-    fi
-    while IFS= read -r value; do
-        make_assignments+=("${value}")
-    done < <(collect_make_assignments "$@")
-
-    output="$(
-        make -s -f "${SCBOLT_MAKEFILE}" __prior-gene-scope-preflight \
-            "PARAMS=${params}" "TARGET=${module}" \
-            "${make_assignments[@]}" 2>/dev/null || true
-    )"
-    while IFS=$'\t' read -r key value; do
-        case "${key}" in
-            requested) requested="${value}" ;;
-            valid) valid="${value}" ;;
-            effective) effective="${value}" ;;
-            status) status="${value}" ;;
-            reason) reason="${value}" ;;
-        esac
-    done <<< "${output}"
-
-    if [ "${valid}" = "true" ] && [ "${status}" = "ignored" ]; then
-        print_warning \
-            "prior-gene-scope=${requested} ignored: ${reason}. Effective prior gene scope: ${effective}."
-    fi
-}
-
 collect_make_assignments() {
     local arg
 
@@ -2811,8 +2761,6 @@ case "${cmd}" in
                 SCBOLT_CLI=true
         fi
         translate_args "${leading_args[@]}" "$@"
-        print_prior_gene_scope_preflight_warning \
-            "${params_assignment}" "${cmd}" "${make_args[@]}"
         module_label="${cmd}"
         if [ "${#positional_args[@]}" -gt 0 ]; then
             module_label="${module_label} ${positional_args[*]}"

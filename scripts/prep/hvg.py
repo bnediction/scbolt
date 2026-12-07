@@ -3,11 +3,11 @@ import os
 from pathlib import Path
 
 import anndata as ad
-import bonesistools as bt
 from scbolt import cli, console
-from scbolt.omics import include_available_features
+from scbolt.omics import highly_variable_features, include_available_features
 
 script_name = Path(__file__).name
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(
@@ -116,26 +116,11 @@ def main() -> None:
     adata = ad.read_h5ad(f"{args.infile}")
     available_features = list(adata.var.index)
 
-    if args.hvg is not None and args.hvg > len(adata.var):
-        raise ValueError(
-            f"invalid value for parameter 'hvg': number of hvg ({args.hvg}) is greater than number of genes in adata ({adata.n_vars})"
-        )
-
-    if "highly_variable" in adata.var:
-        del adata.var["highly_variable"]
-    if "highly_variable_rank" in adata.var:
-        del adata.var["highly_variable_rank"]
-    if "means" in adata.var:
-        del adata.var["means"]
-    if "variances" in adata.var:
-        del adata.var["variances"]
-    if "variances_norm" in adata.var:
-        del adata.var["variances_norm"]
     console.print_task(
         "estimating highly variable genes "
         f"({console.format_hvg_parameters(method=args.method, number=args.hvg)})"
     )
-    bt.omics.pp.hvg(
+    features = highly_variable_features(
         adata,
         expression=args.expression,
         method=args.method,
@@ -143,16 +128,15 @@ def main() -> None:
         n_bins=args.bins,
         n_features=args.hvg,
         batch_key=args.batch,
-        batch_selection="rank",
     )
-    adata._inplace_subset_var(adata.var.highly_variable)
+    console.print_result(f"identified {len(features)} highly variable genes")
 
-    console.print_result(f"identified {adata.n_vars} highly variable genes")
-
-    selected_features, added_features, unavailable_features = include_available_features(
-        adata.var.index,
-        args.include_features,
-        available_features,
+    selected_features, added_features, unavailable_features = (
+        include_available_features(
+            features,
+            args.include_features,
+            available_features,
+        )
     )
     if args.include_features:
         requested_features = len(set(args.include_features))
