@@ -145,10 +145,6 @@ def to_bonesistools_boolean_network(
 ) -> bt.logic.bn.BooleanNetwork:
     """Adapt MPBN only for bonesistools graph export APIs."""
 
-    if boolean_algebra is None:
-        boolean_algebra = BooleanAlgebra(
-            allowed_in_token=_BOOLEAN_SYMBOL_CHARACTERS,
-        )
     return bt.logic.bn.BooleanNetwork(bn.copy(), ba=boolean_algebra)
 
 

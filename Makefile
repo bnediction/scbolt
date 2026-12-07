@@ -765,7 +765,7 @@ $(bin_consensus): $(bin_mstates) $(lastword $(bin_cells)) $(bin_dea)
 	$(call write_scbolt_metadata,bin-consensus,$@)
 
 $(prior_gene_scope_files)&: $(bin) $(prior_gene_scope_inputs)
-	$(call print_rule,spec,prior-gene-scope)
+	$(print_spec_rule)
 	$(call require_prior_parameters,spec)
 	mkdir -p $(@D)
 	$(call conda_run,scbolt-core) python $(scripts_dir)/infer/prior_scope.py \
@@ -775,7 +775,7 @@ $(prior_gene_scope_files)&: $(bin) $(prior_gene_scope_inputs)
 		$(prior_gene_scope_source_args)
 
 $(bonesis_model)&: $(bin) $(wildcard $(SPEC_FILE)) $(prior_gene_scope_dependency) $(if $(geneinfo_dependency),| $(geneinfo_dependency))
-	$(call print_rule,spec)
+	$(print_spec_rule)
 	$(call require_prior_parameters,spec)
 	$(call check_file,$(SPEC_FILE),SPEC_FILE)
 	mkdir -p $(@D)

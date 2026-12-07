@@ -6,8 +6,6 @@ parameter_help_optional_positive_integer = >= 1, optional
 parameter_help_float = float
 parameter_help_range = range
 parameter_help_fraction = fraction
-parameter_help_file = file
-parameter_help_h5ad = h5ad file
 parameter_help_cellrank_methods = stability | top_n | eigengap | eigengap_coarse
 parameter_help_clingo_configs = solver preset or file
 parameter_help_clingo_config_description = Preset or file controlling how Clingo solves a problem.

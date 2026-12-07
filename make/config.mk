@@ -341,7 +341,6 @@ memory_gb := $(word 2,$(memory_values))
 memory_mb := $(word 3,$(memory_values))
 memory_velocyto := $(word 4,$(memory_values))
 memory_valid := $(if $(memory_normalized),true,false)
-is_memory_size = $(if $(call memory_conversion_values,$(1),1),true,false)
 is_creatable_path = $(shell \
 	path="$(strip $(1))"; \
 	if [ -n "$$path" ]; then \
@@ -380,8 +379,6 @@ display_conditions := $(call display_list,$(conditions))
 display_conditions_label := $(if $(display_conditions),$(display_conditions),unnamed)
 display_references := $(call display_list,$(running_references))
 display_references_label := $(if $(display_references),$(display_references),unnamed)
-display_references_default := $(call display_list,$(references_default))
-display_references_default_label := $(if $(display_references_default),$(display_references_default),unnamed)
 display_supported_references := $(call display_list,$(supported_references))
 display_supported_references_label := $(if $(display_supported_references),$(display_supported_references),unnamed)
 gsm_var = $(if $(filter true,$(unnamed_condition)),GSM,GSM_$(call condition_suffix,$(1)))
@@ -445,7 +442,6 @@ input_routes := $(strip \
 	$(if $(COUNT_FILES),COUNT_FILES) \
 	$(if $(MACROSTATE_FILES),MACROSTATE_FILES) \
 	$(if $(BINARIZATION_FILE),BINARIZATION_FILE))
-input_route_choices = SRA, GSM, SRA_<CONDITION>, GSM_<CONDITION>, COUNT_FILES, MACROSTATE_FILES, BINARIZATION_FILE
 input_route_conflict = variable conflict: input routes are mutually exclusive \
 	(specified: $(subst $(space),$(comma) ,$(strip $(input_route_variables))))
 matrix_mode := $(if $(COUNT_FILES),false,$(if $(gsm_conditions),true,false))
@@ -500,8 +496,10 @@ geneinfo_url = $(strip \
 log = printf '%s - %s - %s\n' "`date '+%Y-%m-%d %H:%M:%S.%3N'`" "$(1)" "$(2)"
 
 print_rule    = $(call log,RULE,$(1)$(if $(call display_reference,$(2)), (reference: $(call display_reference,$(2)))))
+# Prior-scope resolution and model generation share one public spec stage.
+print_spec_rule = $(if $(__spec_rule_printed),,\
+	$(eval __spec_rule_printed := true)$(call print_rule,spec))
 print_task    = $(call log,TASK,$(1))
-print_info    = $(call log,INFO,$(1))
 print_warning = $(call log,WARNING,$(1))
 print_debug   = $(call log,DEBUG,$(1))
 print_result  = $(call log,RESULT,$(1))
@@ -530,9 +528,6 @@ define check_file
 [ -f "$(1)" ] || { $(call print_error,required file not found: $(1)); }
 endef
 
-check_command = command -v $(1) >/dev/null 2>&1 || { $(call print_error,required command not found: $(1)); }
-check_conda_env = $(conda_command) env list | $(call system_tool,awk) '{print $$1}' | $(call system_tool,grep) -qx "$(1)" \
-	|| { $(call print_error,required conda environment not found: $(1)); }
 check_parameter = [ -n "$(strip $(1))" ] || { \
 	$(call print_error,required parameter not defined: \
 		$(call parameter_name,$(2)) $(call parameter_context,$(2))); \
@@ -616,14 +611,6 @@ if ! $(call system_tool,awk) -v value="$(strip $($(1)))" \
 	$(call print_error,required value >= 0 and < 1 for parameter \
 		$(call parameter_name,$(1)) (current: $(strip $($(1))))); \
 fi
-endef
-
-define require_optional_hvg_method
-case "$(strip $($(1)))" in \
-	""|loess|binning) ;; \
-	*) $(call print_error,unsupported value for parameter $(call parameter_name,$(1)) \
-		(supported values: loess, binning));; \
-esac
 endef
 
 define require_hvg_method
@@ -806,7 +793,6 @@ require_nonnegative_integer =
 require_optional_positive_integer =
 require_float =
 require_half_open_unit_interval =
-require_optional_hvg_method =
 require_hvg_method =
 require_prior_knowledge =
 require_dorothea_api =
@@ -1047,31 +1033,6 @@ else \
 fi
 endef
 
-define check_references_diagnostic
-if [ -z "$(strip $(REFERENCES))" ]; then \
-	$(call report_check_error,required core parameter not defined: \
-		$(call parameter_name,REFERENCES)); \
-else \
-	references_ok=1; \
-	if [ -n "$(invalid_references)" ]; then \
-		$(call report_check_error,unsupported value for core parameter \
-			$(call parameter_name,REFERENCES): $(invalid_references) \
-			(supported values: $(subst $(space),$(comma) ,$(display_supported_references_label)))); \
-		references_ok=0; \
-	fi; \
-	if [ "$(words $(conditions))" -eq 1 ] && [ -n "$(filter integrated,$(running_references))" ]; then \
-		$(call report_check_error,unsupported value for core parameter \
-			$(call parameter_name,REFERENCES): integrated is not supported \
-			for mono-condition projects); \
-		references_ok=0; \
-	fi; \
-	if [ "$${references_ok}" -eq 1 ]; then \
-		$(call check_success,core parameter valid: \
-			$(call parameter_name,REFERENCES)=$(display_references_label)); \
-	fi; \
-fi
-endef
-
 define check_choice_diagnostic
 case "$(strip $(1))" in \
 	$(subst $(space),|,$(strip $(2)))) \
@@ -1086,17 +1047,6 @@ esac
 endef
 
 check_bool_diagnostic = $(call check_choice_diagnostic,$(1),true false,$(2),$(3))
-
-define check_optional_hvg_method_diagnostic
-case "$(strip $(1))" in \
-	""|loess|binning) \
-		$(call check_success,$(call parameter_label,$(1),$(3),$(5)) valid: \
-			$(call parameter_assignment,$(1),$(3)));; \
-	*) $(call report_check_error,unsupported value for \
-		$(call parameter_label,$(1),$(3),$(5)) $(call parameter_name,$(3)) \
-		(supported values: loess, binning));; \
-esac
-endef
 
 define check_hvg_method_diagnostic
 case "$(strip $(1))" in \
@@ -1139,13 +1089,6 @@ metadata_state = $(python) $(scripts_dir)/utils/scbolt_metadata.py state \
 	$(call metadata_runtime_env_args,$(1)) \
 	$(metadata_backend_args)
 metadata_state_field = $(call metadata_state,$(1)) --field "$(2)"
-metadata_state_make = $(nested_make) LOGGING=false __reset_disabled=metadata \
-	__metadata-state METADATA_MODULE="$(1)" METADATA_FIELD="$(2)" \
-	PARAMS="$(PARAMS)" OLD_FILES="$(OLD_FILES)"
-
-.PHONY: __metadata-state
-__metadata-state:
-	@$(call metadata_state_field,$(METADATA_MODULE),$(or $(METADATA_FIELD),all))
 
 define warn_stale_outputs
 $(foreach path,$(unknown_old_files),\

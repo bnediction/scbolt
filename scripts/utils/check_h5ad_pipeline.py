@@ -94,24 +94,12 @@ def positional_after_script(tokens: list[str], script: str) -> list[str]:
     return [arg for arg in args if not arg.startswith("-")]
 
 
-def embedding_key(tokens: list[str]) -> str:
-    embedding = option(tokens, "--embedding") or "umap"
-    return "X_tsne" if embedding == "tsne" else "X_umap"
-
-
 def clustering_embeddings() -> set[Field]:
     return {
         ("obsm", "X_umap"),
         ("obsm", "X_tsne"),
         ("obsm", "X_se"),
     }
-
-
-def hvg_layer(tokens: list[str]) -> set[Field]:
-    method = option(tokens, "--method")
-    if "--only-hvg" not in tokens:
-        return set()
-    return field("layers", "counts" if method == "loess" else "log-norm")
 
 
 def parse_script_operation(tokens: list[str], script: str) -> Operation | None:
@@ -484,7 +472,7 @@ def potency_csv_sources(dry_run: Path) -> list[Path]:
     return sources
 
 
-def produced_potency_csv(operations: list[Operation], dry_run: Path) -> set[Path]:
+def produced_potency_csv(dry_run: Path) -> set[Path]:
     produced = set()
     for command in logical_commands(dry_run.read_text().splitlines()):
         tokens = command_tokens(command)
@@ -522,22 +510,19 @@ def main() -> int:
     args = parser.parse_args()
 
     operations = parse_operations(args.dry_run)
-    failures = []
 
     for path, fields_ in sorted(boundary_requirements(operations).items()):
         success, failure = check_h5ad(path, fields_, args.conditions)
         emit("success", success)
         emit("failure", failure)
-        failures.extend(failure)
 
     for path in sorted(
         set(potency_csv_sources(args.dry_run))
-        - produced_potency_csv(operations, args.dry_run)
+        - produced_potency_csv(args.dry_run)
     ):
         success, failure = check_csv_score(path)
         emit("success", success)
         emit("failure", failure)
-        failures.extend(failure)
 
     return 0
 

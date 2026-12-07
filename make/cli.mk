@@ -177,14 +177,6 @@ show_config_inference_params = \
 	STRONG_CONSTANTS_SCOPE
 show_config_has_omics_hvg = $(filter clustering,$(show_config_modules))
 
-.PHONY: __prior-gene-scope-preflight
-__prior-gene-scope-preflight:
-	@printf '%s\t%s\n' \
-		'requested' '$(PRIOR_GENE_SCOPE)' \
-		'valid' '$(if $(filter $(PRIOR_GENE_SCOPE),$(prior_gene_scopes)),true,false)' \
-		'effective' '$(prior_gene_scope_effective)' \
-		'status' '$(prior_gene_scope_status)' \
-		'reason' '$(prior_gene_scope_reason)'
 show_config_bin_hvg_modules = bin-cells bin-dea bin-consensus spec
 show_config_has_bin_hvg = \
 	$(filter $(show_config_bin_hvg_modules),$(show_config_param_modules))

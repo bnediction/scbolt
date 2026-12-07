@@ -17,7 +17,6 @@ velocity_dir = $(omics_dir)/trajectories/velocity/$(call condition_path,$(1))
 potency_dir = $(omics_dir)/trajectories/potency/$(call condition_path,$(1))
 mstates_dir = $(omics_dir)/mstates/$(1)/$(call condition_path,$(2))
 
-h5ads_for_conditions = $(foreach condition,$(running_conditions),$($(1)_$(condition)))
 default_bin_input_h5ads = $(if $(multi_condition),$(annotation_integrated),$(annotation_$(conditions)))
 macrostate_h5ad = $(if $(MACROSTATE_FILES),$(tmpdir)/bin/macrostates.h5ad)
 macrostate_h5ads = $(if $(filter 1,$(words $(MACROSTATE_FILES))),\
@@ -531,7 +530,6 @@ domain_continuation_params = \
 domain_wave_patience_params = PATIENCE_DOMAIN_WAVE PATIENCE_DOMAIN_WAVE_LOCK
 domain_continuation_policy_params = MIN_DOMAIN_YIELD MAX_DOMAIN_REFRESHES
 domain_continuation = $(if $(filter true,$($(1))),--domain-continuation)
-clingo_threads_params = CLINGO_THREADS
 
 reset_stages = \
 	load-fastq load-matrix alignment cellranger star qc velocyto \
